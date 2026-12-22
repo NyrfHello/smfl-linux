@@ -8,7 +8,7 @@ use ratatui::widgets::{Block, BorderType, Borders, Clear, Paragraph, Wrap};
 
 use crate::backup::BackupSummary;
 use crate::disktree::size::{format_bytes, format_unix_timestamp};
-use crate::ui::tui::model::{HealthEntry, HealthKind, TuiState};
+use crate::ui::tui::model::{HealthEntry, HealthKind, TuiState, UpdateChoice};
 use crate::update::UpdateInfo;
 
 use super::super::TuiTheme;
@@ -282,7 +282,7 @@ pub(super) fn draw_update_popup(
     theme: &TuiTheme,
     is_plain: bool,
     info: &UpdateInfo,
-    select_yes: bool,
+    choice: UpdateChoice,
     note: Option<&str>,
 ) {
     let ver_line = format!(
@@ -290,24 +290,24 @@ pub(super) fn draw_update_popup(
         info.new_version, info.installed_version
     );
     let size_line = format!("  Update size: {}", info.size_label());
-    let changelog_line = "  Press [c] to view changelog";
+    let changelog_line = "  Press [c] to view changelog · [s] skip version";
     let footer_hint = " ←/→ select · Enter confirm · Esc later ";
 
-    let yes_style = if select_yes {
-        theme.selected_style(is_plain)
-    } else {
-        Style::default().fg(theme.accent)
+    let btn_style = |selected: bool, idle_fg| {
+        if selected {
+            theme.selected_style(is_plain)
+        } else {
+            Style::default().fg(idle_fg)
+        }
     };
-    let later_style = if !select_yes {
-        theme.selected_style(is_plain)
-    } else {
-        Style::default().fg(theme.fg)
-    };
+    let yes_style = btn_style(choice == UpdateChoice::Yes, theme.accent);
+    let later_style = btn_style(choice == UpdateChoice::Later, theme.fg);
+    let skip_style = btn_style(choice == UpdateChoice::Skip, theme.dim);
 
-    let (pad_left, pad_mid) = if area.width < 40 {
-        (" ", "  ")
+    let (pad_left, pad_mid) = if area.width < 46 {
+        ("", " ")
     } else {
-        ("         ", "       ")
+        ("    ", "   ")
     };
 
     let mut lines = vec![
@@ -320,6 +320,8 @@ pub(super) fn draw_update_popup(
             Span::styled(" [ Yes ] ", yes_style),
             Span::raw(pad_mid),
             Span::styled(" [ Later ] ", later_style),
+            Span::raw(pad_mid),
+            Span::styled(" [ Skip ] ", skip_style),
         ]),
         Line::from(""),
         Line::styled(changelog_line, Style::default().fg(theme.dim)),
@@ -337,11 +339,11 @@ pub(super) fn draw_update_popup(
         changelog_line.chars().count() + 2,
         footer_hint.chars().count() + 2,
         note.map_or(0, |m| m.chars().count() + 4),
-        44,
+        48,
     ]
     .into_iter()
     .max()
-    .unwrap_or(46);
+    .unwrap_or(48);
     let popup_w = (content_w + 2).min(usize::from(area.width)) as u16;
     let rect = wrapped_popup_rect(popup_w, &lines, 9, area);
     frame.render_widget(Clear, rect);

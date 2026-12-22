@@ -1,6 +1,10 @@
-use crate::pkgmanager::should_query_system_owner;
+use crate::pkgmanager::{PathOwner, should_query_system_owner};
 use crate::safety::SafetyGuard;
-use crate::scanner::reverse::{PathRelations, scan_path_references};
+use crate::scanner::ScanQuery;
+use crate::scanner::references::{ConfigRefKind, scan_config_references};
+use crate::scanner::reverse::{
+    PathReference, PathRelations, ReferenceSource, scan_path_references,
+};
 
 use super::super::{DisplayRow, HealthEntry, HealthKind, ItemInfo, Popup, TuiEffect, TuiState};
 
@@ -73,12 +77,36 @@ impl TuiState {
                 artifact_count,
                 ..
             } => {
-                let mtime_secs = self
-                    .apps
-                    .iter()
-                    .find(|a| &a.name == name)
-                    .map(|a| self.app_mtime_secs(a))
-                    .unwrap_or(0);
+                let app_opt = self.apps.iter().find(|a| &a.name == name);
+                let mtime_secs = app_opt.map(|a| self.app_mtime_secs(a)).unwrap_or(0);
+                let (owners, references) = if let Some(app) = app_opt {
+                    let owners = app
+                        .packages
+                        .iter()
+                        .map(|p| PathOwner {
+                            manager: p.manager,
+                            package: p.canonical_id.clone(),
+                            via_path: p.standalone_paths.first().cloned(),
+                        })
+                        .collect();
+                    let q = ScanQuery::from_packages(&app.name, &app.packages);
+                    let references = scan_config_references(&q, &self.paths)
+                        .into_iter()
+                        .map(|r| PathReference {
+                            source: match r.kind {
+                                ConfigRefKind::MimeApps => ReferenceSource::MimeApps,
+                                ConfigRefKind::ShellOrWm => ReferenceSource::Dotfile,
+                                ConfigRefKind::Generator => ReferenceSource::Generator,
+                                ConfigRefKind::HostExtension => ReferenceSource::HostExtension,
+                            },
+                            origin: r.path,
+                            detail: format!("line {}: {}", r.line_number, r.line_preview),
+                        })
+                        .collect();
+                    (owners, references)
+                } else {
+                    (Vec::new(), Vec::new())
+                };
                 self.popup = Popup::Info(ItemInfo {
                     title: name.clone(),
                     path: format!("Manager: {manager}"),
@@ -92,7 +120,7 @@ impl TuiState {
                         "Installed Application".into()
                     },
                     safelist_status: "Press Enter to inspect paths, or 'p' to purge".into(),
-                    relations: None,
+                    relations: Some(PathRelations { owners, references }),
                 });
             }
             DisplayRow::AppArtifact {

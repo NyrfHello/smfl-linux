@@ -22,9 +22,10 @@ pub enum SettingItem {
     ShowMtime,
     GraphMode,
     DeepScan,
+    UpdateCheck,
 }
 
-pub const SETTING_ITEMS: [SettingItem; 10] = [
+pub const SETTING_ITEMS: [SettingItem; 11] = [
     SettingItem::AutoBackup,
     SettingItem::Theme,
     SettingItem::ConfirmPrompt,
@@ -35,7 +36,33 @@ pub const SETTING_ITEMS: [SettingItem; 10] = [
     SettingItem::ShowMtime,
     SettingItem::GraphMode,
     SettingItem::DeepScan,
+    SettingItem::UpdateCheck,
 ];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UpdateChoice {
+    Yes,
+    Later,
+    Skip,
+}
+
+impl UpdateChoice {
+    pub fn next(self) -> Self {
+        match self {
+            Self::Yes => Self::Later,
+            Self::Later => Self::Skip,
+            Self::Skip => Self::Yes,
+        }
+    }
+
+    pub fn prev(self) -> Self {
+        match self {
+            Self::Yes => Self::Skip,
+            Self::Later => Self::Yes,
+            Self::Skip => Self::Later,
+        }
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ViewTab {

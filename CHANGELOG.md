@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.25] - 2026-12-22
+
+### Changed
+- **Non-intrusive header update badge & on-demand `[U]` modal:** Startup update checks no longer auto-open a blocking popup mid-navigation. Available updates now surface passively in the header bar (`| Update vX.Y.Z [U]`, or `| [U]` on narrow terminals); pressing `U` opens the Update Available prompt when cached or runs an on-demand check (bypassing cooldown and skipped-version filters) with live status feedback.
+- **Skip background checks on package-manager installs:** Startup checks automatically skip spawning when the executable's parent directory is not writable (e.g., `/usr/bin/smfl`). Pressing `U` manually still displays the package-manager update guidance.
+
+### Added
+- **Version-level skip (`[ Skip ]` / `s`):** Added a `[ Skip ]` button and `s` shortcut to `Popup::UpdateAvailable`, storing `<timestamp>|<skipped_version>` in `$XDG_CACHE_HOME/smfl/update-check` (preserving existing numeric-only cache files and preserving the skipped version across 24h cooldown refreshes) so a dismissed release stays hidden until a strictly newer SemVer version arrives.
+- **In-TUI `Startup update check` toggle in Settings (`z`):** Added `general.update_check` (default `true`) to `Config` / `config.toml` and exposed it in Settings (`z`); toggling it off disables background checks cleanly and clears any pending header badge (`SMFL_NO_UPDATE_CHECK=1` still overrides).
+- **Read-only external generator & host extension writer detection:** Extended `scan_config_references`, `scan_path_references` (`[i]` Info / `smfl tree`), `scan_orphans` (`smfl scan` / Health), `Apps` tab tagging (`[ORPHAN:<Host>]`), and pre-deletion warnings in TUI/CLI `purge` to detect active theme/template generators (`Noctalia`, `Quickshell`, `Matugen`, `Wallust`, `pywal`, `DankMaterialShell`, `Stylix`, `Waybar`, `Home Manager`, etc. — ignoring disabled `false` / `enabled: false` blocks), editor extension hosts (`VSCodium`, `VS Code`, `Cursor`, `Neovim` Mason), and `fish_variables` universal `PATH` entries (`\x2e`-decoded) before files are deleted.
+
 ## [0.2.24] - 2026-12-15
 
 ### Added

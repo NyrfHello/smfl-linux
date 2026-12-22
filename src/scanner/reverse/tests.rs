@@ -237,4 +237,45 @@ fn scans_desktop_systemd_and_dotfiles_for_paths_and_user_binaries() {
             .iter()
             .any(|r| r.origin.ends_with("cont-ref.service"))
     );
+
+    // Reverse path refs include active generator configs and host extensions, while skipping self
+    let noctalia_dir = paths.config_dir.join("noctalia");
+    std::fs::create_dir_all(&noctalia_dir).unwrap();
+    let spicetify_dir = paths.config_dir.join("spicetify");
+    std::fs::create_dir_all(&spicetify_dir).unwrap();
+    std::fs::write(
+        noctalia_dir.join("settings.json"),
+        "{\n  \"templates\": { \"spicetify\": true }\n}\n",
+    )
+    .unwrap();
+    let spicetify_refs = scan_path_references(&spicetify_dir, &paths);
+    assert!(spicetify_refs.iter().any(|r| {
+        r.source == ReferenceSource::Generator
+            && r.origin.ends_with("settings.json")
+            && r.format_concise(&paths).contains("[generator]")
+    }));
+    // Self-exclusion on ~/.config/noctalia and generic subfolder ~/.config/spicetify/cache
+    assert!(
+        !scan_path_references(&noctalia_dir, &paths)
+            .iter()
+            .any(|r| r.source == ReferenceSource::Generator && r.origin.starts_with(&noctalia_dir))
+    );
+
+    let gitlens_dir = paths
+        .home
+        .join(".vscode-oss/extensions/eamodio.gitlens-16.0.0");
+    std::fs::create_dir_all(&gitlens_dir).unwrap();
+    std::fs::write(
+        gitlens_dir.join("package.json"),
+        r#"{"name":"gitlens","displayName":"GitLens","publisher":"eamodio","description":"GitKraken support"}"#,
+    )
+    .unwrap();
+    let dot_gitkraken = paths.home.join(".gitkraken");
+    std::fs::create_dir_all(&dot_gitkraken).unwrap();
+    let gk_refs = scan_path_references(&dot_gitkraken, &paths);
+    assert!(gk_refs.iter().any(|r| {
+        r.source == ReferenceSource::HostExtension
+            && r.format_concise(&paths).contains("[extension]")
+            && r.format_concise(&paths).contains("GitLens")
+    }));
 }

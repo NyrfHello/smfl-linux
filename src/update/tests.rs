@@ -88,7 +88,151 @@ fn cooldown_cache_and_disable_flag_suppress_checks_for_24h() {
         symlink(&target, update_cache_path(&paths)).unwrap();
         assert!(!should_skip_update_check(&paths, now + 60));
         assert!(record_update_cooldown_at(&paths, now).is_err());
+
+        // Symlinked cache parent directory ($XDG_CACHE_HOME/smfl) is also rejected
+        fs::remove_file(update_cache_path(&paths)).unwrap();
+        let cache_parent = paths.cache_dir.join("smfl");
+        fs::remove_dir_all(&cache_parent).unwrap();
+        let outside_dir = dir.path().join("outside-dir");
+        fs::create_dir_all(&outside_dir).unwrap();
+        fs::write(outside_dir.join("update-check"), now.to_string()).unwrap();
+        symlink(&outside_dir, &cache_parent).unwrap();
+        assert!(!should_skip_update_check(&paths, now + 60));
+        assert!(record_update_cooldown_at(&paths, now).is_err());
     }
+}
+
+#[test]
+fn skipped_version_persists_across_cooldown_and_allows_newer_release() {
+    let dir = TempDir::new().unwrap();
+    let paths = SystemPaths::from_root(dir.path());
+    let now = 1_700_000_000u64;
+
+    assert!(should_run_startup_update_check(
+        &paths, true, true, None, now
+    ));
+    assert!(!should_run_startup_update_check(
+        &paths, false, true, None, now
+    ));
+    assert!(!should_run_startup_update_check(
+        &paths, true, false, None, now
+    ));
+    assert!(!should_run_startup_update_check(
+        &paths,
+        true,
+        true,
+        Some(OsStr::new("1")),
+        now
+    ));
+
+    record_skipped_version_at(&paths, now, "v0.9.0").unwrap();
+    let saved = fs::read_to_string(update_cache_path(&paths)).unwrap();
+    assert_eq!(saved.trim(), format!("{now}|0.9.0"));
+    assert!(should_skip_update_check(&paths, now + 3_600));
+    assert!(!should_run_startup_update_check(
+        &paths,
+        true,
+        true,
+        None,
+        now + 3_600
+    ));
+
+    // Cooldown refresh preserves skipped version
+    record_update_cooldown_at(&paths, now + 90_000).unwrap();
+    let refreshed = read_update_cache(&paths).expect("cache should parse");
+    assert_eq!(refreshed.checked_at, now + 90_000);
+    assert_eq!(refreshed.skipped_version.as_deref(), Some("0.9.0"));
+
+    assert!(is_version_skipped("0.9.0", "0.9.0"));
+    assert!(is_version_skipped("0.8.9", "0.9.0"));
+    assert!(!is_version_skipped("0.9.1", "0.9.0"));
+
+    let payload_same = r#"{
+        "tag_name": "v0.9.0",
+        "assets": [{
+            "name": "smfl-linux-x86_64.tar.gz",
+            "browser_download_url": "https://example.invalid/smfl-linux-x86_64.tar.gz",
+            "size": 1024
+        }]
+    }"#;
+    assert_eq!(
+        evaluate_release_payload(payload_same, "0.2.24", "x86_64", &paths, true),
+        UpdateCheckOutcome::SkippedVersion
+    );
+    // Manual checks bypass skipped_version so the user can still inspect or install later
+    assert!(matches!(
+        evaluate_release_payload(payload_same, "0.2.24", "x86_64", &paths, false),
+        UpdateCheckOutcome::Available(_)
+    ));
+
+    let payload_newer = r#"{
+        "tag_name": "v0.9.1",
+        "assets": [{
+            "name": "smfl-linux-x86_64.tar.gz",
+            "browser_download_url": "https://example.invalid/smfl-linux-x86_64.tar.gz",
+            "size": 2048
+        }]
+    }"#;
+    assert!(matches!(
+        evaluate_release_payload(payload_newer, "0.2.24", "x86_64", &paths, true),
+        UpdateCheckOutcome::Available(ref info) if info.new_version == "0.9.1"
+    ));
+
+    let payload_uptodate = r#"{"tag_name":"v0.2.24","assets":[]}"#;
+    assert_eq!(
+        evaluate_release_payload(payload_uptodate, "0.2.24", "x86_64", &paths, true),
+        UpdateCheckOutcome::UpToDate
+    );
+
+    // Newer release missing matching arch asset returns Failed rather than UpToDate or caching cooldown
+    let no_cache_dir = TempDir::new().unwrap();
+    let no_cache_paths = SystemPaths::from_root(no_cache_dir.path());
+    let payload_missing_asset = r#"{
+        "tag_name": "v0.9.5",
+        "assets": [{
+            "name": "smfl-linux-x86_64.tar.gz",
+            "browser_download_url": "https://example.invalid/smfl-linux-x86_64.tar.gz",
+            "size": 1024
+        }]
+    }"#;
+    assert!(matches!(
+        evaluate_release_payload(
+            payload_missing_asset,
+            "0.2.24",
+            "aarch64",
+            &no_cache_paths,
+            true
+        ),
+        UpdateCheckOutcome::Failed(_)
+    ));
+    assert!(!update_cache_path(&no_cache_paths).exists());
+
+    // Malformed pipe cache entries preserve valid timestamp and clear bogus skipped versions
+    assert_eq!(
+        parse_update_cache("1700000000|"),
+        Some(UpdateCache {
+            checked_at: 1_700_000_000,
+            skipped_version: None
+        })
+    );
+    assert_eq!(
+        parse_update_cache("1700000000|   "),
+        Some(UpdateCache {
+            checked_at: 1_700_000_000,
+            skipped_version: None
+        })
+    );
+    assert!(
+        parse_update_cache("1700000000|a|b")
+            .unwrap()
+            .skipped_version
+            .is_none()
+    );
+
+    assert!(matches!(
+        evaluate_release_payload("{not-json", "0.2.24", "x86_64", &paths, true),
+        UpdateCheckOutcome::Failed(_)
+    ));
 }
 
 #[test]

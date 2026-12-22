@@ -281,6 +281,7 @@ fn health_screen_displays_all_categories_filters_marks_and_confirms_with_backup_
             line_number: 4,
             line_preview: "text/plain=dead.desktop;".into(),
             is_mimeapps: true,
+            kind: crate::scanner::references::ConfigRefKind::MimeApps,
         }],
         manager_orphans: vec![("pacman".into(), "unused-lib".into())],
         orphan_residuals: vec![Artifact {

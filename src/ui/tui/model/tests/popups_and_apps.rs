@@ -205,6 +205,22 @@ fn settings_menu_opens_on_z_toggles_persisted_and_view_options_and_emits_save() 
     let eff = st.handle_key(key(KeyCode::Char('w')), &guard);
     assert!(matches!(eff, TuiEffect::SaveConfigSettings { .. }));
 
+    // Toggle Startup update check (last item) -> persists update_check: false
+    let upd_idx = SETTING_ITEMS
+        .iter()
+        .position(|i| *i == SettingItem::UpdateCheck)
+        .unwrap();
+    st.popup = Popup::Settings { cursor: upd_idx };
+    let eff = st.handle_key(key(KeyCode::Enter), &guard);
+    assert!(!st.update_check);
+    assert!(matches!(
+        eff,
+        TuiEffect::SaveConfigSettings {
+            update_check: false,
+            ..
+        }
+    ));
+
     // Esc closes Settings modal without changing fs_trail
     st.handle_key(key(KeyCode::Esc), &guard);
     assert!(matches!(st.popup, Popup::None));
@@ -397,6 +413,7 @@ fn esc_and_h_from_apps_and_inspected_artifact_stay_or_return_to_apps() {
 
 #[test]
 fn update_available_modal_handles_navigation_changelog_cooldown_and_confirm() {
+    use crate::ui::tui::model::UpdateChoice;
     use crate::update::UpdateInfo;
 
     let dir = TempDir::new().unwrap();
@@ -407,17 +424,29 @@ fn update_available_modal_handles_navigation_changelog_cooldown_and_confirm() {
 
     let info = UpdateInfo {
         new_version: "0.9.0".into(),
-        installed_version: "0.2.23".into(),
+        installed_version: "0.2.24".into(),
         download_url: "https://example.invalid/smfl-linux-x86_64.tar.gz".into(),
         asset_size_bytes: Some(1_468_006),
         sha256_url: None,
     };
 
-    st.popup = Popup::UpdateAvailable {
-        info: info.clone(),
-        select_yes: false,
-        note: None,
-    };
+    // 'U' emits CheckForUpdates when no update is cached, or opens modal when pending
+    assert!(matches!(
+        st.handle_key(key(KeyCode::Char('U')), &guard),
+        TuiEffect::CheckForUpdates
+    ));
+    st.pending_update = Some(info.clone());
+    assert!(matches!(
+        st.handle_key(key(KeyCode::Char('U')), &guard),
+        TuiEffect::None
+    ));
+    assert!(matches!(
+        st.popup,
+        Popup::UpdateAvailable {
+            choice: UpdateChoice::Later,
+            ..
+        }
+    ));
 
     // c emits OpenChangelog while keeping modal open
     assert!(matches!(
@@ -426,7 +455,7 @@ fn update_available_modal_handles_navigation_changelog_cooldown_and_confirm() {
     ));
     assert!(matches!(st.popup, Popup::UpdateAvailable { .. }));
 
-    // Toggle between [ Later ] and [ Yes ] with Left/Right/h/l/Tab
+    // Cycle Later -> Yes -> Later -> Skip
     assert!(matches!(
         st.handle_key(key(KeyCode::Left), &guard),
         TuiEffect::None
@@ -434,7 +463,7 @@ fn update_available_modal_handles_navigation_changelog_cooldown_and_confirm() {
     assert!(matches!(
         st.popup,
         Popup::UpdateAvailable {
-            select_yes: true,
+            choice: UpdateChoice::Yes,
             ..
         }
     ));
@@ -445,22 +474,61 @@ fn update_available_modal_handles_navigation_changelog_cooldown_and_confirm() {
     assert!(matches!(
         st.popup,
         Popup::UpdateAvailable {
-            select_yes: false,
+            choice: UpdateChoice::Later,
+            ..
+        }
+    ));
+    assert!(matches!(
+        st.handle_key(key(KeyCode::Right), &guard),
+        TuiEffect::None
+    ));
+    assert!(matches!(
+        st.popup,
+        Popup::UpdateAvailable {
+            choice: UpdateChoice::Skip,
             ..
         }
     ));
 
-    // Confirming [ Later ] closes modal and emits DismissUpdate
+    // Confirming [ Skip ] closes modal, clears badge, and emits SkipUpdateVersion
+    match st.handle_key(key(KeyCode::Enter), &guard) {
+        TuiEffect::SkipUpdateVersion(ver) => assert_eq!(ver, "0.9.0"),
+        other => panic!("expected SkipUpdateVersion, got {other:?}"),
+    }
+    assert!(matches!(st.popup, Popup::None));
+    assert!(st.pending_update.is_none());
+
+    // Quick 's' skips directly
+    st.pending_update = Some(info.clone());
+    st.popup = Popup::UpdateAvailable {
+        info: info.clone(),
+        choice: UpdateChoice::Later,
+        note: None,
+    };
+    match st.handle_key(key(KeyCode::Char('s')), &guard) {
+        TuiEffect::SkipUpdateVersion(ver) => assert_eq!(ver, "0.9.0"),
+        other => panic!("expected SkipUpdateVersion, got {other:?}"),
+    }
+    assert!(st.pending_update.is_none());
+
+    // Confirming [ Later ] closes modal, clears badge, and emits DismissUpdate
+    st.pending_update = Some(info.clone());
+    st.popup = Popup::UpdateAvailable {
+        info: info.clone(),
+        choice: UpdateChoice::Later,
+        note: None,
+    };
     assert!(matches!(
         st.handle_key(key(KeyCode::Enter), &guard),
         TuiEffect::DismissUpdate
     ));
     assert!(matches!(st.popup, Popup::None));
+    assert!(st.pending_update.is_none());
 
     // Esc closes modal and emits DismissUpdate
     st.popup = Popup::UpdateAvailable {
         info: info.clone(),
-        select_yes: true,
+        choice: UpdateChoice::Yes,
         note: None,
     };
     assert!(matches!(
@@ -472,7 +540,7 @@ fn update_available_modal_handles_navigation_changelog_cooldown_and_confirm() {
     // Selecting [ Yes ] and pressing Enter emits ExecuteSelfUpdate
     st.popup = Popup::UpdateAvailable {
         info: info.clone(),
-        select_yes: false,
+        choice: UpdateChoice::Later,
         note: None,
     };
     st.handle_key(key(KeyCode::Char('h')), &guard);

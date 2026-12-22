@@ -290,3 +290,75 @@ fn spaced_xdg_dirs_and_runtime_prefixed_packages_match_queries_and_suppress_fals
     assert!(ScanQuery::from_packages("prismlauncher", &[]).matches_name("Prism Launcher"));
     assert!(ScanQuery::from_packages("sublime-text", &[]).matches_name("Sublime Text"));
 }
+
+#[test]
+fn orphan_scan_annotates_regenerated_and_extension_managed_residuals() {
+    let dir = TempDir::new().unwrap();
+    let paths = SystemPaths::from_root(dir.path());
+    let cfg = Config::default();
+    let guard = SafetyGuard::new(&paths, &cfg);
+
+    std::fs::create_dir_all(paths.config_dir.join("noctalia")).unwrap();
+    std::fs::write(
+        paths.config_dir.join("noctalia/settings.json"),
+        r#"{"templates":{"spicetify":true,"konsole":{"enabled":false}}}"#,
+    )
+    .unwrap();
+    let gitlens_dir = paths
+        .home
+        .join(".vscode-oss/extensions/eamodio.gitlens-16.0.0");
+    std::fs::create_dir_all(&gitlens_dir).unwrap();
+    std::fs::write(
+        gitlens_dir.join("package.json"),
+        r#"{"name":"gitlens","displayName":"GitLens","publisher":"eamodio","description":"GitKraken CLI"}"#,
+    )
+    .unwrap();
+
+    std::fs::create_dir_all(paths.config_dir.join("spicetify")).unwrap();
+    std::fs::create_dir_all(paths.config_dir.join("konsole")).unwrap();
+    std::fs::create_dir_all(paths.config_dir.join("GitKraken CLI")).unwrap();
+
+    struct NoctaliaCodiumRunner;
+    impl CommandRunner for NoctaliaCodiumRunner {
+        fn is_available(&self, program: &str) -> bool {
+            program == "pacman"
+        }
+        fn run(&self, program: &str, args: &[&str]) -> crate::error::Result<CommandOutput> {
+            if matches!((program, args), ("pacman", ["-Qq"])) {
+                return Ok(CommandOutput {
+                    status_code: 0,
+                    stdout: "noctalia-shell\nvscodium\n".into(),
+                    stderr: String::new(),
+                });
+            }
+            Ok(CommandOutput {
+                status_code: 1,
+                stdout: String::new(),
+                stderr: String::new(),
+            })
+        }
+    }
+
+    let report = scan_system_health(&paths, &cfg, &guard, &NoctaliaCodiumRunner, true).unwrap();
+    let spicetify = report
+        .orphan_residuals
+        .iter()
+        .find(|a| a.path.ends_with("spicetify"))
+        .expect("spicetify orphan");
+    assert!(spicetify.reason.contains("Noctalia"));
+
+    let konsole = report
+        .orphan_residuals
+        .iter()
+        .find(|a| a.path.ends_with("konsole"))
+        .expect("konsole orphan");
+    assert_eq!(konsole.reason, "No matching installed package");
+
+    let gitkraken = report
+        .orphan_residuals
+        .iter()
+        .find(|a| a.path.ends_with("GitKraken CLI"))
+        .expect("gitkraken orphan");
+    assert!(gitkraken.reason.contains("VSCodium"));
+    assert!(gitkraken.reason.contains("GitLens"));
+}

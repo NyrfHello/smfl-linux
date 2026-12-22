@@ -7,7 +7,8 @@ use crate::process::{RunningProcess, find_running_processes, stop_processes};
 use crate::safety::SafetyGuard;
 use crate::scanner::ScanQuery;
 use crate::scanner::references::{
-    ConfigReference, clean_mimeapps_references, scan_config_references,
+    ConfigReference, ExternalWritersIndex, clean_mimeapps_references,
+    scan_config_references_with_writers,
 };
 use crate::ui::tui::model::{Popup, TuiState};
 use crate::ui::tui::scanner_bg::AppFootprint;
@@ -62,10 +63,11 @@ pub(in crate::ui::tui) fn collect_purge_config_refs(
     app_names: &[String],
     paths: &SystemPaths,
 ) -> Vec<ConfigReference> {
+    let writers = ExternalWritersIndex::build(paths);
     let mut references: Vec<ConfigReference> = Vec::new();
     for app in apps.iter().filter(|a| app_names.contains(&a.name)) {
         let q = ScanQuery::from_packages(&app.name, &app.packages);
-        for r in scan_config_references(&q, paths) {
+        for r in scan_config_references_with_writers(&q, paths, &writers) {
             if !references.iter().any(|existing| {
                 existing.path == r.path
                     && existing.line_number == r.line_number
@@ -204,23 +206,22 @@ pub(in crate::ui::tui::actions) fn apply_mime_cleanup_for_apps(
         }
     }
     if show_remaining_popup && !remaining_refs.is_empty() {
+        let has_writers = remaining_refs.iter().any(|r| r.is_external_writer());
         let mut lines: Vec<String> = remaining_refs
             .iter()
             .take(6)
-            .map(|r| {
-                format!(
-                    "{}:{} -> {}",
-                    paths.display_path(&r.path),
-                    r.line_number,
-                    r.line_preview
-                )
-            })
+            .map(|r| r.format_display_line(paths))
             .collect();
         if remaining_refs.len() > 6 {
             lines.push(format!("... and {} more", remaining_refs.len() - 6));
         }
+        let title = if has_writers {
+            "Purge Complete: Active Writers & Config Refs"
+        } else {
+            "Purge Complete: Remaining Config Refs"
+        };
         state.popup = Popup::Notice {
-            title: "Purge Complete: Remaining Config Refs".into(),
+            title: title.into(),
             message: lines.join("\n"),
             is_error: false,
         };

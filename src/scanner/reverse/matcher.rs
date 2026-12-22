@@ -6,7 +6,7 @@ use crate::safety::normalize_lexical;
 pub(super) struct TargetMatcher {
     norm_target: PathBuf,
     canon_target: Option<PathBuf>,
-    path_bin: Option<String>,
+    pub(super) path_bin: Option<String>,
     dotfile_patterns: Vec<String>,
     pub(super) desktop_filename: Option<String>,
 }

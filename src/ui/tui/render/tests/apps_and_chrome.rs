@@ -197,19 +197,29 @@ fn renders_indexing_hint_flat_badge_batch_purge_deps_mimeapps_and_wrapped_notice
     assert!(out.contains("*    1.5 KB"));
     assert!(out.contains("alpha"));
 
-    // ConfirmPurgeApp renders Required By, removal_preview, and mimeapps toggle
+    // ConfirmPurgeApp renders Required By, removal_preview, active writer warning, and mimeapps toggle
     st.popup = Popup::ConfirmPurgeApp {
         app: alpha.clone(),
         confirm_yes: false,
         purge_native: true,
         running_procs: vec![],
         stop_running: false,
-        references: vec![ConfigReference {
-            path: paths.config_dir.join("mimeapps.list"),
-            line_number: 2,
-            line_preview: "text/plain=alpha.desktop".into(),
-            is_mimeapps: true,
-        }],
+        references: vec![
+            ConfigReference {
+                path: paths.config_dir.join("mimeapps.list"),
+                line_number: 2,
+                line_preview: "text/plain=alpha.desktop".into(),
+                is_mimeapps: true,
+                kind: crate::scanner::references::ConfigRefKind::MimeApps,
+            },
+            ConfigReference {
+                path: paths.config_dir.join("noctalia/settings.json"),
+                line_number: 8,
+                line_preview: "[Noctalia] \"alpha\": true".into(),
+                is_mimeapps: false,
+                kind: crate::scanner::references::ConfigRefKind::Generator,
+            },
+        ],
         required_by: vec!["desktop-meta".into()],
         removal_preview: vec!["alpha (1.0 KiB)".into()],
         clean_mimeapps: true,
@@ -220,6 +230,76 @@ fn renders_indexing_hint_flat_badge_batch_purge_deps_mimeapps_and_wrapped_notice
     assert!(out.contains("Required By: desktop-meta"));
     assert!(out.contains("Pkg removal preview: alpha"));
     assert!(out.contains("Clean mimeapps.list handlers (1): ON"));
+    assert!(out.contains("WARNING External writer(s) (1)"));
+    assert!(out.contains("noctalia/settings.json:8"));
+
+    // Standard 80x24 ConfirmPurgeApp keeps `[ No ]` & `[ Yes ... ]` pinned and visible even with many warnings
+    st.popup = Popup::ConfirmPurgeApp {
+        app: alpha.clone(),
+        confirm_yes: false,
+        purge_native: true,
+        running_procs: vec![crate::process::RunningProcess {
+            pid: 4242,
+            comm: "alpha".into(),
+            cmdline: "/usr/bin/alpha --tray".into(),
+        }],
+        stop_running: true,
+        references: vec![
+            ConfigReference {
+                path: paths.config_dir.join("mimeapps.list"),
+                line_number: 2,
+                line_preview: "text/plain=alpha.desktop".into(),
+                is_mimeapps: true,
+                kind: crate::scanner::references::ConfigRefKind::MimeApps,
+            },
+            ConfigReference {
+                path: paths.config_dir.join("noctalia/settings.json"),
+                line_number: 8,
+                line_preview: "[Noctalia] \"alpha\": true".into(),
+                is_mimeapps: false,
+                kind: crate::scanner::references::ConfigRefKind::Generator,
+            },
+            ConfigReference {
+                path: paths.home.join(".vscode-oss/extensions/x/package.json"),
+                line_number: 1,
+                line_preview: "VSCodium extension".into(),
+                is_mimeapps: false,
+                kind: crate::scanner::references::ConfigRefKind::HostExtension,
+            },
+            ConfigReference {
+                path: paths.config_dir.join("waybar/config.jsonc"),
+                line_number: 3,
+                line_preview: "alpha".into(),
+                is_mimeapps: false,
+                kind: crate::scanner::references::ConfigRefKind::Generator,
+            },
+        ],
+        required_by: vec!["desktop-meta".into()],
+        removal_preview: vec!["alpha (1.0 KiB)".into()],
+        clean_mimeapps: true,
+        scroll: 0,
+    };
+    let mut term_80 = Terminal::new(TestBackend::new(80, 24)).unwrap();
+    term_80.draw(|f| draw(f, &st, &mut ls, &pal)).unwrap();
+    let out_80 = format!("{:?}", term_80.backend().buffer());
+    assert!(out_80.contains("[ No ]") && out_80.contains("[ Yes, Uninstall & Purge ]"));
+
+    // Orphan rows with long host attribution truncate within 36 cols without breaking name alignment
+    st.popup = Popup::None;
+    st.apps.push(AppFootprint {
+        name: "spicetify".into(),
+        manager: "orphan:DankMaterialShell,Home Manager".into(),
+        is_orphan: true,
+        packages: vec![],
+        artifacts: vec![],
+        pkg_bytes: 0,
+        residual_bytes: 512,
+        total_bytes: 512,
+    });
+    term_80.draw(|f| draw(f, &st, &mut ls, &pal)).unwrap();
+    let list_out = format!("{:?}", term_80.backend().buffer());
+    assert!(list_out.contains("[ORPHAN:DankMaterialShell"));
+    assert!(list_out.contains("spicetify"));
 
     // ConfirmPurgeBatch + 10-item Settings ('Deep scan') + wrapped long single-line Notice
     st.popup = Popup::ConfirmPurgeBatch {
@@ -238,6 +318,11 @@ fn renders_indexing_hint_flat_badge_batch_purge_deps_mimeapps_and_wrapped_notice
     let out = format!("{:?}", term.backend().buffer());
     assert!(out.contains("Batch Purge 1 Applications"));
     assert!(out.contains("Required By: batch-meta"));
+
+    st.popup = Popup::Settings { cursor: 10 };
+    term.draw(|f| draw(f, &st, &mut ls, &pal)).unwrap();
+    let out = format!("{:?}", term.backend().buffer());
+    assert!(out.contains("Startup update check"));
 
     st.popup = Popup::Settings { cursor: 9 };
     term.draw(|f| draw(f, &st, &mut ls, &pal)).unwrap();
@@ -323,6 +408,7 @@ fn header_excludes_tool_screens_footer_shows_ctrl_shortcuts_and_help_fits_80x24(
     assert!(help_out.contains("^r"));
     assert!(help_out.contains("^t"));
     assert!(help_out.contains("Press Esc, Enter, q, or ? to close"));
+    assert!(help_out.contains("Check for update"));
 }
 
 #[test]
@@ -402,37 +488,75 @@ fn renders_aur_and_usr_local_sudo_notice_long_manager_tags_and_narrow_status_bre
 
 #[test]
 fn renders_update_available_modal_with_dynamic_width_buttons_and_changelog_note() {
+    use crate::ui::tui::model::UpdateChoice;
     use crate::update::UpdateInfo;
 
     let dir = TempDir::new().unwrap();
     let paths = SystemPaths::from_root(dir.path());
     let mut st = TuiState::new(paths.home.clone(), ViewTab::Apps, true, paths);
     st.apps_scanning = false;
+
+    let info = UpdateInfo {
+        new_version: "0.9.0".into(),
+        installed_version: "0.2.24".into(),
+        download_url: "https://example.invalid/smfl-linux-x86_64.tar.gz".into(),
+        asset_size_bytes: Some(1_468_006),
+        sha256_url: None,
+    };
+
+    // Passive header badge displays full text on wide screens and compact `[U]` without clipping at 80 cols
+    st.pending_update = Some(info.clone());
+    let pal = Palette::new(ThemeName::Retro);
+    let mut ls = ListState::default();
+    let mut term = Terminal::new(TestBackend::new(100, 24)).unwrap();
+    term.draw(|f| draw(f, &st, &mut ls, &pal)).unwrap();
+    let header_row: String = (0..100)
+        .map(|x| term.backend().buffer()[(x, 0)].symbol())
+        .collect();
+    assert!(header_row.contains("Update v0.9.0 [U]"));
+
+    // Standard 80x24 header fits compact `| [U]` badge even with longer sort label and active scan
+    st.sort_field = crate::ui::tui::model::SortField::Items;
+    st.size_mode = crate::ui::tui::model::SizeMode::Apparent;
+    st.auto_backup = false;
+    st.fs_scanning = true;
+    let mut header_80 = Terminal::new(TestBackend::new(80, 24)).unwrap();
+    header_80.draw(|f| draw(f, &st, &mut ls, &pal)).unwrap();
+    let row_80: String = (0..80)
+        .map(|x| header_80.backend().buffer()[(x, 0)].symbol())
+        .collect();
+    assert!(row_80.contains("| [U]"), "80-col header clipped: {row_80}");
+
+    // Wide 115x24 header fits both `| Indexing /...` and `| Update v0.9.0 [U]`
+    let mut header_115 = Terminal::new(TestBackend::new(115, 24)).unwrap();
+    header_115.draw(|f| draw(f, &st, &mut ls, &pal)).unwrap();
+    let row_115: String = (0..115)
+        .map(|x| header_115.backend().buffer()[(x, 0)].symbol())
+        .collect();
+    assert!(
+        row_115.contains("| Indexing /...") && row_115.contains("Update v0.9.0 [U]"),
+        "115-col header missing badge/index note: {row_115}"
+    );
+    st.fs_scanning = false;
+
     st.popup = Popup::UpdateAvailable {
-        info: UpdateInfo {
-            new_version: "0.9.0".into(),
-            installed_version: "0.2.23".into(),
-            download_url: "https://example.invalid/smfl-linux-x86_64.tar.gz".into(),
-            asset_size_bytes: Some(1_468_006),
-            sha256_url: None,
-        },
-        select_yes: true,
+        info,
+        choice: UpdateChoice::Yes,
         note: Some(
             "Changelog: https://github.com/NyrfHello/smfl-linux/blob/main/CHANGELOG.md".into(),
         ),
     };
 
-    let pal = Palette::new(ThemeName::Retro);
-    let mut ls = ListState::default();
-    let mut term = Terminal::new(TestBackend::new(100, 24)).unwrap();
     term.draw(|f| draw(f, &st, &mut ls, &pal)).unwrap();
     let out = format!("{:?}", term.backend().buffer());
     assert!(out.contains("Update Available"));
-    assert!(out.contains("smfl v0.9.0 is out (installed: v0.2.23)"));
+    assert!(out.contains("smfl v0.9.0 is out (installed: v0.2.24)"));
     assert!(out.contains("Update size: 1.4 MiB"));
     assert!(out.contains("[ Yes ]"));
     assert!(out.contains("[ Later ]"));
+    assert!(out.contains("[ Skip ]"));
     assert!(out.contains("Press [c] to view changelog"));
+    assert!(out.contains("[s] skip version"));
     assert!(out.contains("Esc later"));
     assert!(out.contains("CHANGELOG.md"));
 
@@ -442,5 +566,9 @@ fn renders_update_available_modal_with_dynamic_width_buttons_and_changelog_note(
     let mut tiny = Terminal::new(TestBackend::new(36, 14)).unwrap();
     tiny.draw(|f| draw(f, &st, &mut ls, &pal)).unwrap();
     let tiny_out = format!("{:?}", tiny.backend().buffer());
-    assert!(tiny_out.contains("[ Yes ]") && tiny_out.contains("[ Later ]"));
+    assert!(
+        tiny_out.contains("[ Yes ]")
+            && tiny_out.contains("[ Later ]")
+            && tiny_out.contains("[ Skip ]")
+    );
 }

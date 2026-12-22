@@ -125,7 +125,13 @@ pub(super) fn draw_help_popup(frame: &mut Frame<'_>, area: Rect, theme: &TuiThem
             "Auto-backup / Shell",
             theme,
         ),
-        help_pair("r / z / ?", "Rescan / Set / Help", "", "", theme),
+        help_pair(
+            "r / z / ?",
+            "Rescan / Set / Help",
+            "U",
+            "Check for update",
+            theme,
+        ),
         Line::from(vec![
             Span::styled(" In Confirm: ", key_style),
             Span::styled("b", key_style),
@@ -194,7 +200,7 @@ pub(super) fn draw_info_popup(
         }
         if relations.references.is_empty() {
             lines.push(Line::styled(
-                "Referenced by: none (.desktop / systemd / dotfiles)",
+                "Referenced by: none (.desktop / systemd / configs / extensions)",
                 Style::default().fg(theme.dim),
             ));
         } else {

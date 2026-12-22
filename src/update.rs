@@ -3,6 +3,7 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::Mutex;
 use std::sync::mpsc::{self, Receiver};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -19,6 +20,7 @@ pub const RELEASE_API_URL: &str =
 pub const CHANGELOG_URL: &str = "https://github.com/NyrfHello/smfl-linux/blob/main/CHANGELOG.md";
 const RELEASES_PAGE_URL: &str = "https://github.com/NyrfHello/smfl-linux/releases";
 const UPDATE_COOLDOWN_SECS: u64 = 24 * 60 * 60;
+static UPDATE_CACHE_LOCK: Mutex<()> = Mutex::new(());
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UpdateInfo {
@@ -123,18 +125,38 @@ struct GhAsset {
     size: Option<u64>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum UpdateCheckOutcome {
+    Available(UpdateInfo),
+    UpToDate,
+    SkippedVersion,
+    Failed(String),
+}
+
+fn normalize_version_str(raw: &str) -> String {
+    let trimmed = raw.trim();
+    trimmed
+        .strip_prefix('v')
+        .or_else(|| trimmed.strip_prefix('V'))
+        .unwrap_or(trimmed)
+        .to_string()
+}
+
 pub fn parse_release_json(json: &str, installed_version: &str, arch: &str) -> Option<UpdateInfo> {
     let release: GhRelease = serde_json::from_str(json).ok()?;
-    let new_ver = release
-        .tag_name
-        .trim()
-        .strip_prefix('v')
-        .or_else(|| release.tag_name.trim().strip_prefix('V'))
-        .unwrap_or(release.tag_name.trim())
-        .to_string();
+    let new_ver = normalize_version_str(&release.tag_name);
     if !is_strictly_newer(&new_ver, installed_version) {
         return None;
     }
+    build_update_info(&release, &new_ver, installed_version, arch)
+}
+
+fn build_update_info(
+    release: &GhRelease,
+    new_ver: &str,
+    installed_version: &str,
+    arch: &str,
+) -> Option<UpdateInfo> {
     let exact_name = format!("smfl-linux-{arch}.tar.gz");
     let delimited_suffix = format!("-{arch}.tar.gz");
     let asset = release
@@ -157,7 +179,7 @@ pub fn parse_release_json(json: &str, installed_version: &str, arch: &str) -> Op
         .map(|a| a.browser_download_url.clone());
 
     Some(UpdateInfo {
-        new_version: new_ver,
+        new_version: new_ver.to_string(),
         installed_version: installed_version.to_string(),
         download_url: asset.browser_download_url.clone(),
         asset_size_bytes: asset.size,
@@ -184,21 +206,80 @@ pub fn is_update_check_disabled() -> bool {
     is_disabled_env_val(std::env::var_os("SMFL_NO_UPDATE_CHECK").as_deref())
 }
 
-pub fn should_skip_update_check(paths: &SystemPaths, now_secs: u64) -> bool {
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct UpdateCache {
+    checked_at: u64,
+    skipped_version: Option<String>,
+}
+
+fn sanitize_skipped_version(raw: &str) -> Option<String> {
+    let skipped = normalize_version_str(raw);
+    (!skipped.is_empty()
+        && !skipped
+            .chars()
+            .any(|c| c.is_control() || c.is_whitespace() || c == '|'))
+    .then_some(skipped)
+}
+
+fn parse_update_cache(raw: &str) -> Option<UpdateCache> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    match trimmed.split_once('|') {
+        Some((ts_raw, ver_raw)) => {
+            let checked_at = ts_raw.trim().parse::<u64>().ok()?;
+            Some(UpdateCache {
+                checked_at,
+                skipped_version: sanitize_skipped_version(ver_raw),
+            })
+        }
+        None => Some(UpdateCache {
+            checked_at: trimmed.parse::<u64>().ok()?,
+            skipped_version: None,
+        }),
+    }
+}
+
+fn read_update_cache_unlocked(paths: &SystemPaths) -> Option<UpdateCache> {
     let cache_file = update_cache_path(paths);
-    let Ok(meta) = fs::symlink_metadata(&cache_file) else {
+    if let Some(dir) = cache_file.parent() {
+        let dir_meta = fs::symlink_metadata(dir).ok()?;
+        if dir_meta.file_type().is_symlink() || !dir_meta.is_dir() {
+            return None;
+        }
+    }
+    let meta = fs::symlink_metadata(&cache_file).ok()?;
+    if meta.file_type().is_symlink() || !meta.is_file() {
+        return None;
+    }
+    let raw = fs::read_to_string(&cache_file).ok()?;
+    parse_update_cache(&raw)
+}
+
+fn read_update_cache(paths: &SystemPaths) -> Option<UpdateCache> {
+    let _guard = UPDATE_CACHE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    read_update_cache_unlocked(paths)
+}
+
+pub fn should_skip_update_check(paths: &SystemPaths, now_secs: u64) -> bool {
+    let Some(cache) = read_update_cache(paths) else {
         return false;
     };
-    if meta.file_type().is_symlink() || !meta.is_file() {
+    cache.checked_at <= now_secs && now_secs - cache.checked_at < UPDATE_COOLDOWN_SECS
+}
+
+pub(crate) fn is_version_skipped(candidate: &str, skipped: &str) -> bool {
+    let cand = normalize_version_str(candidate);
+    let skip = normalize_version_str(skipped);
+    if cand.is_empty() || skip.is_empty() {
         return false;
     }
-    let Ok(raw) = fs::read_to_string(&cache_file) else {
-        return false;
-    };
-    let Ok(ts) = raw.trim().parse::<u64>() else {
-        return false;
-    };
-    ts <= now_secs && now_secs - ts < UPDATE_COOLDOWN_SECS
+    if parse_semver(&cand).is_some() && parse_semver(&skip).is_some() {
+        !is_strictly_newer(&cand, &skip)
+    } else {
+        cand == skip
+    }
 }
 
 pub fn record_update_cooldown(paths: &SystemPaths) -> io::Result<()> {
@@ -206,6 +287,37 @@ pub fn record_update_cooldown(paths: &SystemPaths) -> io::Result<()> {
 }
 
 pub(crate) fn record_update_cooldown_at(paths: &SystemPaths, ts_secs: u64) -> io::Result<()> {
+    let _guard = UPDATE_CACHE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let preserved_skip = read_update_cache_unlocked(paths).and_then(|c| c.skipped_version);
+    write_update_cache_unlocked(
+        paths,
+        &UpdateCache {
+            checked_at: ts_secs,
+            skipped_version: preserved_skip,
+        },
+    )
+}
+
+pub fn record_skipped_version(paths: &SystemPaths, version: &str) -> io::Result<()> {
+    record_skipped_version_at(paths, current_unix_secs(), version)
+}
+
+pub(crate) fn record_skipped_version_at(
+    paths: &SystemPaths,
+    ts_secs: u64,
+    version: &str,
+) -> io::Result<()> {
+    let _guard = UPDATE_CACHE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    write_update_cache_unlocked(
+        paths,
+        &UpdateCache {
+            checked_at: ts_secs,
+            skipped_version: sanitize_skipped_version(version),
+        },
+    )
+}
+
+fn write_update_cache_unlocked(paths: &SystemPaths, cache: &UpdateCache) -> io::Result<()> {
     let cache_file = update_cache_path(paths);
     let Some(dir) = cache_file.parent() else {
         return Ok(());
@@ -222,7 +334,11 @@ pub(crate) fn record_update_cooldown_at(paths: &SystemPaths, ts_secs: u64) -> io
         return Err(io::Error::other("refusing symlink update cache file"));
     }
     let (tmp, mut f) = reserve_temp_file(dir, ".update-check.tmp")?;
-    let write_res = writeln!(f, "{ts_secs}").and_then(|()| f.flush());
+    let payload = match cache.skipped_version {
+        Some(ref ver) => format!("{}|{ver}", cache.checked_at),
+        None => cache.checked_at.to_string(),
+    };
+    let write_res = writeln!(f, "{payload}").and_then(|()| f.flush());
     drop(f);
     if let Err(err) = write_res {
         let _ = fs::remove_file(&tmp);
@@ -235,20 +351,55 @@ pub(crate) fn record_update_cooldown_at(paths: &SystemPaths, ts_secs: u64) -> io
     Ok(())
 }
 
-pub fn spawn_update_check(paths: SystemPaths) -> Option<Receiver<Option<UpdateInfo>>> {
-    if is_update_check_disabled() || should_skip_update_check(&paths, current_unix_secs()) {
-        return None;
-    }
-    let (tx, rx) = mpsc::channel();
-    std::thread::spawn(move || {
-        let res = fetch_latest_update(&paths);
-        let _ = tx.send(res);
-    });
-    Some(rx)
+pub fn can_self_update() -> bool {
+    exe_target_and_dir().is_ok_and(|(_, exe_dir)| is_dir_writable(&exe_dir))
 }
 
-fn fetch_latest_update(paths: &SystemPaths) -> Option<UpdateInfo> {
-    let out = Command::new("curl")
+pub(crate) fn should_run_startup_update_check(
+    paths: &SystemPaths,
+    config_enabled: bool,
+    exe_writable: bool,
+    disable_env_val: Option<&OsStr>,
+    now_secs: u64,
+) -> bool {
+    config_enabled
+        && exe_writable
+        && !is_disabled_env_val(disable_env_val)
+        && !should_skip_update_check(paths, now_secs)
+}
+
+pub fn spawn_update_check(
+    paths: SystemPaths,
+    config_enabled: bool,
+) -> Option<Receiver<UpdateCheckOutcome>> {
+    let disable_env = std::env::var_os("SMFL_NO_UPDATE_CHECK");
+    if !should_run_startup_update_check(
+        &paths,
+        config_enabled,
+        can_self_update(),
+        disable_env.as_deref(),
+        current_unix_secs(),
+    ) {
+        return None;
+    }
+    Some(spawn_update_thread(paths, true))
+}
+
+pub fn spawn_manual_update_check(paths: SystemPaths) -> Receiver<UpdateCheckOutcome> {
+    spawn_update_thread(paths, false)
+}
+
+fn spawn_update_thread(paths: SystemPaths, respect_skip: bool) -> Receiver<UpdateCheckOutcome> {
+    let (tx, rx) = mpsc::channel();
+    std::thread::spawn(move || {
+        let res = fetch_latest_update_status(&paths, respect_skip);
+        let _ = tx.send(res);
+    });
+    rx
+}
+
+fn fetch_latest_update_status(paths: &SystemPaths, respect_skip: bool) -> UpdateCheckOutcome {
+    let out = match Command::new("curl")
         .args([
             "-fsSL",
             "--max-time",
@@ -261,21 +412,53 @@ fn fetch_latest_update(paths: &SystemPaths) -> Option<UpdateInfo> {
         ])
         .stdin(Stdio::null())
         .output()
-        .ok()?;
+    {
+        Ok(o) => o,
+        Err(err) => return UpdateCheckOutcome::Failed(err.to_string()),
+    };
     if !out.status.success() {
-        return None;
+        return UpdateCheckOutcome::Failed(format!("curl exited with {}", out.status));
     }
-    let body = String::from_utf8(out.stdout).ok()?;
-    match parse_release_json(&body, env!("CARGO_PKG_VERSION"), std::env::consts::ARCH) {
-        Some(info) => Some(info),
-        None => {
-            // Valid JSON response confirming no newer version applies: cache for 24h.
-            if serde_json::from_str::<GhRelease>(&body).is_ok() {
-                let _ = record_update_cooldown(paths);
-            }
-            None
-        }
+    let Ok(body) = String::from_utf8(out.stdout) else {
+        return UpdateCheckOutcome::Failed("non-UTF-8 release metadata".into());
+    };
+    evaluate_release_payload(
+        &body,
+        env!("CARGO_PKG_VERSION"),
+        std::env::consts::ARCH,
+        paths,
+        respect_skip,
+    )
+}
+
+pub(crate) fn evaluate_release_payload(
+    body: &str,
+    installed_version: &str,
+    arch: &str,
+    paths: &SystemPaths,
+    respect_skip: bool,
+) -> UpdateCheckOutcome {
+    let Ok(release) = serde_json::from_str::<GhRelease>(body) else {
+        return UpdateCheckOutcome::Failed("invalid release metadata".into());
+    };
+    let new_ver = normalize_version_str(&release.tag_name);
+    if !is_strictly_newer(&new_ver, installed_version) {
+        let _ = record_update_cooldown(paths);
+        return UpdateCheckOutcome::UpToDate;
     }
+    let Some(info) = build_update_info(&release, &new_ver, installed_version, arch) else {
+        return UpdateCheckOutcome::Failed(format!(
+            "v{new_ver} has no {arch} HTTPS release asset yet"
+        ));
+    };
+    if respect_skip
+        && let Some(skipped) = read_update_cache(paths).and_then(|c| c.skipped_version)
+        && is_version_skipped(&info.new_version, &skipped)
+    {
+        let _ = record_update_cooldown(paths);
+        return UpdateCheckOutcome::SkippedVersion;
+    }
+    UpdateCheckOutcome::Available(info)
 }
 
 pub fn open_changelog() -> std::result::Result<(), String> {

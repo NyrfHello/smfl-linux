@@ -2,7 +2,10 @@ use std::collections::BTreeSet;
 
 use crate::process::{RunningProcess, is_direct_process_match};
 use crate::scanner::ScanQuery;
-use crate::scanner::references::{ConfigReference, scan_config_references};
+use crate::scanner::references::{
+    ConfigReference, ExternalWritersIndex, scan_config_references,
+    scan_config_references_with_writers,
+};
 use crate::ui::tui::scanner_bg::AppFootprint;
 
 use super::super::{DisplayRow, Popup, TuiEffect, TuiState, ViewTab};
@@ -154,6 +157,7 @@ impl TuiState {
         required_by: Vec<String>,
         removal_preview: Vec<String>,
     ) {
+        let writers = ExternalWritersIndex::build(&self.paths);
         let mut references: Vec<ConfigReference> = Vec::new();
         for app in self
             .apps
@@ -161,7 +165,7 @@ impl TuiState {
             .filter(|a| app_names.iter().any(|n| n == &a.name))
         {
             let q = ScanQuery::from_packages(&app.name, &app.packages);
-            for r in scan_config_references(&q, &self.paths) {
+            for r in scan_config_references_with_writers(&q, &self.paths, &writers) {
                 if !references.iter().any(|existing| {
                     existing.path == r.path
                         && existing.line_number == r.line_number

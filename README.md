@@ -1,22 +1,22 @@
+## smfl (storage manager for linux)
+
 <div align="center">
-  <h2> > ㅤꜱ ᴛ ᴏ ʀ ᴀ ɢ ᴇ ㅤ ᴍ ᴀ ɴ ᴀ ɢ ᴇ ʀ ㅤ 'ꜰ ᴏ ʀ' ㅤ ʟ ɪ ɴ ᴜ xㅤ < </h2>
-
-  <img width="500" alt="smfl-logo" src="https://github.com/user-attachments/assets/24804cbb-78ea-40af-a02c-41752750c0d0" />
-
+  <img width="1500" alt="smfl: Storage Manager For Linux" src="https://github.com/user-attachments/assets/24804cbb-78ea-40af-a02c-41752750c0d0" />
+  <br />
   <p>
-    Find heavy apps at a glance in a size-sorted App List, explore disk usage interactively, and remove leftover files with <code>.tar.gz</code> rollback.
+    find heavy apps at a glance in a size-sorted list, explore disk usage interactively, scan for orphaned folders and broken launchers, and remove leftover files safely with <code>.tar.gz</code> rollback.
   </p>
 
 <p align="center">
   <a href="https://github.com/NyrfHello/smfl-linux/releases"><img src="https://img.shields.io/github/v/release/NyrfHello/smfl-linux?style=flat-square&label=release&labelColor=1f2328&color=2f81f7&logo=github&logoColor=white" alt="Release" /></a>
-<a href="https://github.com/NyrfHello/smfl-linux/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/NyrfHello/smfl-linux/ci.yml?style=flat-square&label=CI&labelColor=1f2328&color=238636&logo=githubactions&logoColor=white" alt="CI" /></a>
+  <a href="https://github.com/NyrfHello/smfl-linux/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/NyrfHello/smfl-linux/ci.yml?style=flat-square&label=CI&labelColor=1f2328&color=238636&logo=githubactions&logoColor=white" alt="CI" /></a>
   <a href="Cargo.toml"><img src="https://img.shields.io/badge/rust-1.88%2B-ea580c?style=flat-square&labelColor=1f2328&logo=rust&logoColor=white" alt="Rust: 1.88+" /></a>
   <a href="https://github.com/NyrfHello/smfl-linux"><img src="https://img.shields.io/badge/platform-Linux-3f3f46?style=flat-square&labelColor=1f2328&logo=linux&logoColor=white" alt="Platform: Linux" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-3f3f46?style=flat-square&labelColor=1f2328" alt="License: MIT" /></a>
   <a href="https://github.com/NyrfHello/smfl-linux"><img src="https://img.shields.io/github/repo-size/NyrfHello/smfl-linux?style=flat-square&labelColor=1f2328&color=0891b2&logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxNiAxNiIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZmZmIiBzdHJva2Utd2lkdGg9IjEuOCI%2BPHBhdGggZD0iTTIgM2g0bDIgMmg2djhIMnoiLz4gPC9zdmc%2B" alt="Repo Size" /></a>
   <br />
   <a href="https://github.com/NyrfHello/smfl-linux/stargazers"><img src="https://img.shields.io/github/stars/NyrfHello/smfl-linux?style=flat-square&labelColor=1f2328&color=ca8a04&logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxNiAxNiIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZmZmIiBzdHJva2Utd2lkdGg9IjEuOCI%2BPHBhdGggZD0iTTggMmwyIDRoNGwtMyAzIDEgNS00LTItNCAyIDEtNS0zLTNoNHoiLz4gPC9zdmc%2B" alt="Stars" /></a>
-<a href="https://github.com/NyrfHello/smfl-linux/releases"><img src="https://img.shields.io/github/downloads/NyrfHello/smfl-linux/total?style=flat-square&labelColor=1f2328&color=e11d48&logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxNiAxNiIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZmZmIiBzdHJva2Utd2lkdGg9IjEuOCI%2BPHBhdGggZD0iTTggMnY4IE00IDdsNCA0IDQtNCBNMiAxNGgxMiIgLz4gPC9zdmc%2B" alt="Downloads" /></a>
+  <a href="https://github.com/NyrfHello/smfl-linux/releases"><img src="https://img.shields.io/github/downloads/NyrfHello/smfl-linux/total?style=flat-square&labelColor=1f2328&color=e11d48&logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxNiAxNiIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZmZmIiBzdHJva2Utd2lkdGg9IjEuOCI%2BPHBhdGggZD0iTTggMnY4IE00IDdsNCA0IDQtNCBNMiAxNGgxMiIgLz4gPC9zdmc%2B" alt="Downloads" /></a>
   <a href="CONTRIBUTING.md"><img src="https://img.shields.io/badge/PRs-welcome-2f81f7?style=flat-square&labelColor=1f2328&logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxNiAxNiIgZmlsbD0iI2ZmZiI%2BPHBhdGggZD0iTTIgMWg0djRINXY2aDF2NEgydi00aDFWNUgyek03IDNsMy0ydjFoM3Y5aDF2NGgtNHYtNGgxVjRoLTF2MXogIi8%2BPC9zdmc%2B" alt="PRs Welcome" /></a>
   <a href="https://github.com/NyrfHello/smfl-linux/commits/main"><img src="https://img.shields.io/github/last-commit/NyrfHello/smfl-linux?style=flat-square&labelColor=1f2328&color=3f3f46" alt="Last Commit" /></a>
   <a href="https://github.com/NyrfHello/smfl-linux/issues"><img src="https://img.shields.io/github/issues/NyrfHello/smfl-linux?style=flat-square&labelColor=1f2328&color=8957e5" alt="Open Issues" /></a>
@@ -76,7 +76,7 @@ smfl purge discord --dry-run -t   # preview exact residual tree before deleting 
 <summary><strong>CLI Output Preview (<code>smfl purge discord</code>)</strong></summary>
 
 ```text
-[SMFL v0.2.24]
+[SMFL v0.2.25]
 -------------------------------------------------------------------------
 Target: discord (Detected via flatpak, pacman)
 -------------------------------------------------------------------------
@@ -149,7 +149,7 @@ bash install.sh
 ```
 
 * **Update:** Re-run `install.sh` outside a local git checkout.
-* **Pin a version / force source build:** Set `SMFL_VERSION=v0.2.24` or `SMFL_INSTALL_MODE=source`.
+* **Pin a version / force source build:** Set `SMFL_VERSION=v0.2.25` or `SMFL_INSTALL_MODE=source`.
 * **Uninstall:** Delete the installed binary (and optionally `~/.config/smfl` and `~/.local/share/smfl`):
   ```bash
   rm -f ~/.local/bin/smfl   # or: sudo rm -f /usr/local/bin/smfl
@@ -269,7 +269,8 @@ smfl backups prune --keep 5 --dry-run
 | `Ctrl+h` | Open **System Health** screen (`Space` marks, `d` cleans/fixes, `r` rescans) |
 | `Ctrl+r` | Open **Rollback Restore** screen (`i` manifest, `Enter`/`R` restores, `d` deletes, `P` prunes keeping 5 newest) |
 | `Ctrl+t` | Open **FreeDesktop Trash** bin (`i` info, `Enter` restores, `d` deletes permanently, `E` empties Trash) |
-| `z` | Open Settings menu (backups + storage summary, deep scan, theme, CLI prompt defaults, display toggles, auto-saves to `config.toml`) |
+| `z` | Open Settings menu (backups + storage summary, deep scan, theme, CLI prompt defaults, startup update check, display toggles, auto-saves to `config.toml`) |
+| `U` | Open available update prompt or check for updates on demand |
 | `B` | Toggle automatic `.tar.gz` rollback backup before deletion |
 | `r` | Rescan current directory or app list |
 | `i` | Show metadata and safelist status modal |
@@ -336,6 +337,7 @@ Command-Specific Flags:
 theme = "plain"               # plain, retro (or green), amber, cyber (or cyan)
 confirm_prompt = true         # prompt before CLI deletions
 auto_backup = true            # create rollback archives before purge/TUI deletions
+update_check = true           # passive startup update check (writable installs; set SMFL_NO_UPDATE_CHECK=1 to force off)
 
 [paths]
 custom_scan_dirs = [

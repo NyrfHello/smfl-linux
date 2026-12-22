@@ -87,6 +87,7 @@ pub(super) fn sudo_commands_preview(apps: &[&AppFootprint], purge_native: bool) 
 pub(super) fn push_purge_safety_lines(
     lines: &mut Vec<Line<'_>>,
     theme: &TuiTheme,
+    paths: &SystemPaths,
     purge_native: bool,
     needs_sudo: bool,
     sudo_cmd_preview: Option<&str>,
@@ -157,10 +158,41 @@ pub(super) fn push_purge_safety_lines(
             "Clean mimeapps.list handlers ({mime_count}): {mime_str} (press 'r' to toggle)"
         )));
     }
-    let manual_count = references.len().saturating_sub(mime_count);
-    if manual_count > 0 {
+    let writer_refs: Vec<&ConfigReference> = references
+        .iter()
+        .filter(|r| r.is_external_writer())
+        .collect();
+    if !writer_refs.is_empty() {
+        lines.push(Line::styled(
+            format!(
+                "WARNING External writer(s) ({}): files may return unless disabled!",
+                writer_refs.len()
+            ),
+            Style::default().fg(theme.warn).add_modifier(Modifier::BOLD),
+        ));
+        for r in writer_refs.iter().take(2) {
+            let formatted = format!("  {}", r.format_display_line(paths));
+            let clipped = if formatted.chars().count() > 72 {
+                let head: String = formatted.chars().take(69).collect();
+                format!("{head}...")
+            } else {
+                formatted
+            };
+            lines.push(Line::styled(clipped, Style::default().fg(theme.accent)));
+        }
+        if writer_refs.len() > 2 {
+            lines.push(Line::styled(
+                format!("  ... (+{} more writer ref(s))", writer_refs.len() - 2),
+                Style::default().fg(theme.dim),
+            ));
+        }
+    }
+    let shell_count = references
+        .len()
+        .saturating_sub(mime_count + writer_refs.len());
+    if shell_count > 0 {
         lines.push(Line::from(format!(
-            "User config refs: {manual_count} found (listed after purge)"
+            "Shell/WM config refs: {shell_count} found (listed after purge)"
         )));
     }
     if needs_sudo {

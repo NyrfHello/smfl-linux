@@ -42,7 +42,7 @@ pub(super) fn draw_rows_list(
         .filter_map(|r| match r {
             DisplayRow::App {
                 manager, is_orphan, ..
-            } => Some(app_manager_tag(manager, *is_orphan).len()),
+            } => Some(app_manager_tag(manager, *is_orphan).chars().count()),
             _ => None,
         })
         .max()
@@ -126,9 +126,32 @@ fn format_bar_and_pct(size: u64, max_sibling: u64, total: u64, mode: GraphMode) 
     }
 }
 
+fn truncate_tag(tag: &str, max_cols: usize) -> String {
+    let char_count = tag.chars().count();
+    if char_count <= max_cols {
+        return tag.to_string();
+    }
+    if max_cols <= 3 {
+        return tag.chars().take(max_cols).collect();
+    }
+    if tag.starts_with('[') && tag.ends_with(']') {
+        let inner: String = tag.chars().take(max_cols - 3).collect();
+        format!("{inner}..]")
+    } else {
+        let head: String = tag.chars().take(max_cols - 3).collect();
+        format!("{head}...")
+    }
+}
+
 fn app_manager_tag(manager: &str, is_orphan: bool) -> String {
     if is_orphan {
-        "[ORPHAN]".to_string()
+        if let Some(host) = manager.strip_prefix("orphan:")
+            && !host.is_empty()
+        {
+            format!("[ORPHAN:{host}]")
+        } else {
+            "[ORPHAN]".to_string()
+        }
     } else {
         format!("[{manager}]")
     }
@@ -218,7 +241,9 @@ fn format_row<'a>(
             let size_col = format!("{:>9}", format_bytes(*total_bytes));
             let graph_col =
                 format_bar_and_pct(*total_bytes, max_size, parent_total, state.graph_mode);
-            let tag = app_manager_tag(manager, *is_orphan);
+            let raw_tag = app_manager_tag(manager, *is_orphan);
+            let tag = truncate_tag(&raw_tag, app_tag_width);
+            let tag_pad = " ".repeat(app_tag_width.saturating_sub(tag.chars().count()));
             let tag_color = if *is_orphan { theme.warn } else { theme.fg };
             let detail_label = if *pkg_bytes > 0 && *artifact_count > 0 {
                 format!(
@@ -237,10 +262,7 @@ fn format_row<'a>(
                 ),
                 Span::styled(format!("{size_col} "), Style::default().fg(theme.fg)),
                 Span::styled(graph_col, Style::default().fg(theme.fg)),
-                Span::styled(
-                    format!(" {tag:<app_tag_width$}  "),
-                    Style::default().fg(tag_color),
-                ),
+                Span::styled(format!(" {tag}{tag_pad}  "), Style::default().fg(tag_color)),
                 Span::styled(
                     name.clone(),
                     Style::default()

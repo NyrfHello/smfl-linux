@@ -312,16 +312,24 @@ pub(super) fn handle_config_references<R: BufRead, W: Write>(
         }
     }
 
-    if !manual_refs.is_empty() {
+    let (writer_refs, shell_refs): (Vec<_>, Vec<_>) = manual_refs
+        .into_iter()
+        .partition(|r| r.is_external_writer());
+
+    if !writer_refs.is_empty() {
+        ctx.printer.warn(
+            "Found generator/extension references that may recreate deleted files (disable manually):",
+        )?;
+        for r in writer_refs {
+            ctx.printer.substep(&r.format_display_line(ctx.paths))?;
+        }
+    }
+
+    if !shell_refs.is_empty() {
         ctx.printer
             .warn("Found references in shell/WM configs (review manually; never auto-deleted):")?;
-        for r in manual_refs {
-            ctx.printer.substep(&format!(
-                "{}:{} -> {}",
-                ctx.paths.display_path(&r.path),
-                r.line_number,
-                r.line_preview
-            ))?;
+        for r in shell_refs {
+            ctx.printer.substep(&r.format_display_line(ctx.paths))?;
         }
     }
 
@@ -379,10 +387,8 @@ pub(super) fn verify_clean_purge<R: BufRead, W: Write>(
     }
     for r in &rem_refs {
         ctx.printer.substep(&format!(
-            "Remaining config ref: {}:{} -> {}",
-            ctx.paths.display_path(&r.path),
-            r.line_number,
-            r.line_preview
+            "Remaining config ref: {}",
+            r.format_display_line(ctx.paths)
         ))?;
     }
 

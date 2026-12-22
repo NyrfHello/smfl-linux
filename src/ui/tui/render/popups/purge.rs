@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use ratatui::Frame;
-use ratatui::layout::Rect;
+use ratatui::layout::{Constraint, Direction, Layout, Rect};
 use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Borders, Clear, Paragraph, Wrap};
@@ -128,6 +128,7 @@ pub(super) fn draw_confirm_purge_app(
     push_purge_safety_lines(
         &mut lines,
         theme,
+        &state.paths,
         purge_native,
         needs_sudo,
         sudo_cmd.as_deref(),
@@ -146,21 +147,44 @@ pub(super) fn draw_confirm_purge_app(
     } else {
         " [ Yes, Purge ] "
     };
-    lines.push(Line::from(""));
-    lines.push(Line::from(vec![
+    let buttons = Line::from(vec![
         Span::raw("   "),
         Span::styled(" [ No ] ", no_style),
         Span::raw("   "),
         Span::styled(confirm_label, yes_style),
-    ]));
-    let rect = wrapped_popup_rect(78, &lines, 13, area);
+    ]);
+    render_purge_modal_with_pinned_buttons(frame, area, block, theme, lines, buttons, 13);
+}
+
+fn render_purge_modal_with_pinned_buttons<'a>(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    block: Block<'a>,
+    theme: &TuiTheme,
+    body_lines: Vec<Line<'a>>,
+    buttons_line: Line<'a>,
+    min_h: u16,
+) {
+    let mut sizing_lines = body_lines.clone();
+    sizing_lines.push(Line::from(""));
+    sizing_lines.push(buttons_line.clone());
+    let rect = wrapped_popup_rect(78, &sizing_lines, min_h, area);
+    let inner = block.inner(rect);
     frame.render_widget(Clear, rect);
+    frame.render_widget(block.style(Style::default().fg(theme.fg)), rect);
+    let chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([Constraint::Min(1), Constraint::Length(2)])
+        .split(inner);
     frame.render_widget(
-        Paragraph::new(lines)
+        Paragraph::new(body_lines)
             .wrap(Wrap { trim: true })
-            .block(block)
             .style(Style::default().fg(theme.fg)),
-        rect,
+        chunks[0],
+    );
+    frame.render_widget(
+        Paragraph::new(vec![Line::from(""), buttons_line]).style(Style::default().fg(theme.fg)),
+        chunks[1],
     );
 }
 
@@ -249,6 +273,7 @@ pub(super) fn draw_confirm_purge_batch(
     push_purge_safety_lines(
         &mut lines,
         theme,
+        &state.paths,
         purge_native,
         needs_sudo,
         sudo_cmd.as_deref(),
@@ -260,22 +285,13 @@ pub(super) fn draw_confirm_purge_batch(
         references,
         clean_mimeapps,
     );
-    lines.push(Line::from(""));
-    lines.push(Line::from(vec![
+    let buttons = Line::from(vec![
         Span::raw("   "),
         Span::styled(" [ No ] ", no_style),
         Span::raw("   "),
         Span::styled(" [ Yes, Purge Selected ] ", yes_style),
-    ]));
-    let rect = wrapped_popup_rect(78, &lines, 12, area);
-    frame.render_widget(Clear, rect);
-    frame.render_widget(
-        Paragraph::new(lines)
-            .wrap(Wrap { trim: true })
-            .block(block)
-            .style(Style::default().fg(theme.fg)),
-        rect,
-    );
+    ]);
+    render_purge_modal_with_pinned_buttons(frame, area, block, theme, lines, buttons, 12);
 }
 
 pub(super) fn draw_confirm_sudo_remove(

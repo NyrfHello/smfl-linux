@@ -5,7 +5,7 @@ use crate::paths::SystemPaths;
 use crate::safety::{SafetyGuard, write_atomic_non_symlink};
 use crate::scanner::ScanQuery;
 
-use super::{ConfigReference, user_mimeapps_paths};
+use super::{ConfigRefKind, ConfigReference, user_mimeapps_paths};
 
 /// Splits a `mimeapps.list` RHS value list into (kept_tokens, removed_count) using a predicate.
 fn partition_by<F>(rhs: &str, mut should_remove: F) -> (Vec<&str>, usize)
@@ -169,6 +169,7 @@ pub fn scan_broken_mimeapps(
                     line_number: idx + 1,
                     line_preview: trimmed.to_string(),
                     is_mimeapps: true,
+                    kind: ConfigRefKind::MimeApps,
                 });
             }
         }

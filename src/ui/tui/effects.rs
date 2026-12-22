@@ -307,33 +307,18 @@ pub(super) fn dispatch_effect(
             auto_backup,
             theme,
             confirm_prompt,
-        } => {
-            let mut next_config = active_config.clone();
-            next_config.general.auto_backup = auto_backup;
-            next_config.general.theme = theme;
-            next_config.general.confirm_prompt = confirm_prompt;
-            match next_config.save(paths) {
-                Ok(()) => {
-                    *active_config = next_config;
-                    *active_palette = Palette::new(theme);
-                    state.status_msg = format!(
-                        "Saved settings to {}",
-                        paths.display_path(&paths.app_config_file())
-                    );
-                }
-                Err(err) => {
-                    state.auto_backup = active_config.general.auto_backup;
-                    state.theme = active_config.general.theme;
-                    state.confirm_prompt = active_config.general.confirm_prompt;
-                    state.status_msg = format!("Config save failed: {err}");
-                    state.popup = Popup::Notice {
-                        title: "Config Save Failed".into(),
-                        message: err.to_string(),
-                        is_error: true,
-                    };
-                }
-            }
-        }
+            update_check,
+        } => save_config_settings(
+            state,
+            ch,
+            active_config,
+            active_palette,
+            paths,
+            auto_backup,
+            theme,
+            confirm_prompt,
+            update_check,
+        ),
         TuiEffect::SpawnShell(dir) => {
             let shell = std::env::var("SHELL")
                 .ok()
@@ -363,21 +348,10 @@ pub(super) fn dispatch_effect(
                 }
             }
         }
-        TuiEffect::DismissUpdate => {
-            let _ = crate::update::record_update_cooldown(paths);
-        }
-        TuiEffect::OpenChangelog => match crate::update::open_changelog() {
-            Ok(()) => {
-                state.status_msg = format!("Opened changelog: {}", crate::update::CHANGELOG_URL);
-            }
-            Err(_) => {
-                let fallback = format!("Changelog: {}", crate::update::CHANGELOG_URL);
-                state.status_msg = fallback.clone();
-                if let Popup::UpdateAvailable { ref mut note, .. } = state.popup {
-                    *note = Some(fallback);
-                }
-            }
-        },
+        eff @ (TuiEffect::CheckForUpdates
+        | TuiEffect::DismissUpdate
+        | TuiEffect::SkipUpdateVersion(_)
+        | TuiEffect::OpenChangelog) => apply_update_effect(eff, state, ch, paths),
         TuiEffect::ExecuteSelfUpdate(info) => match crate::update::exe_target_and_dir() {
             Ok((target_exe, exe_dir)) if crate::update::is_dir_writable(&exe_dir) => {
                 ch.cancel_all();
@@ -423,4 +397,217 @@ fn trigger_apps_rescan(
         state.deep_scan,
         Arc::clone(&ch.apps_cancel),
     ));
+}
+
+#[allow(clippy::too_many_arguments)]
+fn save_config_settings(
+    state: &mut TuiState,
+    ch: &mut TuiChannels,
+    active_config: &mut Config,
+    active_palette: &mut Palette,
+    paths: &SystemPaths,
+    auto_backup: bool,
+    theme: crate::config::ThemeName,
+    confirm_prompt: bool,
+    update_check: bool,
+) {
+    let mut next_config = active_config.clone();
+    next_config.general.auto_backup = auto_backup;
+    next_config.general.theme = theme;
+    next_config.general.confirm_prompt = confirm_prompt;
+    next_config.general.update_check = update_check;
+    match next_config.save(paths) {
+        Ok(()) => {
+            *active_config = next_config;
+            *active_palette = Palette::new(theme);
+            if !update_check {
+                if !ch.manual_update_check {
+                    ch.update_rx = None;
+                }
+                state.pending_update = None;
+            }
+            state.status_msg = format!(
+                "Saved settings to {}",
+                paths.display_path(&paths.app_config_file())
+            );
+        }
+        Err(err) => {
+            state.auto_backup = active_config.general.auto_backup;
+            state.theme = active_config.general.theme;
+            state.confirm_prompt = active_config.general.confirm_prompt;
+            state.update_check = active_config.general.update_check;
+            state.status_msg = format!("Config save failed: {err}");
+            state.popup = Popup::Notice {
+                title: "Config Save Failed".into(),
+                message: err.to_string(),
+                is_error: true,
+            };
+        }
+    }
+}
+
+fn apply_update_effect(
+    eff: TuiEffect,
+    state: &mut TuiState,
+    ch: &mut TuiChannels,
+    paths: &SystemPaths,
+) {
+    match eff {
+        TuiEffect::CheckForUpdates => match crate::update::exe_target_and_dir() {
+            Ok((_, exe_dir)) if !crate::update::is_dir_writable(&exe_dir) => {
+                state.popup = Popup::Notice {
+                    title: "Update via Package Manager".into(),
+                    message: crate::update::package_manager_update_notice(&exe_dir),
+                    is_error: false,
+                };
+            }
+            Ok(_) => {
+                // Reuse an already in-flight startup/manual check rather than spawning a second curl thread
+                ch.manual_update_check = true;
+                if ch.update_rx.is_none() {
+                    ch.update_rx = Some(crate::update::spawn_manual_update_check(paths.clone()));
+                }
+                state.status_msg = "Checking for updates...".into();
+            }
+            Err(err) => {
+                state.popup = Popup::Notice {
+                    title: "Update Check Failed".into(),
+                    message: err.to_string(),
+                    is_error: true,
+                };
+            }
+        },
+        TuiEffect::DismissUpdate => {
+            if let Err(err) = crate::update::record_update_cooldown(paths) {
+                state.status_msg = format!("Failed to save update cooldown: {err}");
+            }
+        }
+        TuiEffect::SkipUpdateVersion(version) => {
+            match crate::update::record_skipped_version(paths, &version) {
+                Ok(()) => {
+                    state.status_msg = format!("Skipped smfl v{version} update notifications.");
+                }
+                Err(err) => {
+                    state.status_msg = format!("Failed to save skipped version: {err}");
+                    state.popup = Popup::Notice {
+                        title: "Update Cache Write Failed".into(),
+                        message: err.to_string(),
+                        is_error: true,
+                    };
+                }
+            }
+        }
+        TuiEffect::OpenChangelog => match crate::update::open_changelog() {
+            Ok(()) => {
+                state.status_msg = format!("Opened changelog: {}", crate::update::CHANGELOG_URL);
+            }
+            Err(_) => {
+                let fallback = format!("Changelog: {}", crate::update::CHANGELOG_URL);
+                state.status_msg = fallback.clone();
+                if let Popup::UpdateAvailable { ref mut note, .. } = state.popup {
+                    *note = Some(fallback);
+                }
+            }
+        },
+        _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::ThemeName;
+    use crate::update::{UpdateCheckOutcome, UpdateInfo, update_cache_path};
+    use std::sync::mpsc;
+    use tempfile::TempDir;
+
+    fn test_channels(rx: Option<mpsc::Receiver<UpdateCheckOutcome>>) -> TuiChannels {
+        TuiChannels {
+            fs_cancel: Arc::new(AtomicBool::new(false)),
+            fs_rx: None,
+            apps_cancel: Arc::new(AtomicBool::new(false)),
+            apps_rx: None,
+            health_cancel: Arc::new(AtomicBool::new(false)),
+            health_rx: None,
+            action_cancel: Arc::new(AtomicBool::new(false)),
+            action_rx: None,
+            bg_rxs: Vec::new(),
+            update_rx: rx,
+            manual_update_check: false,
+            latest_prep_req_id: 0,
+            pending_app: None,
+        }
+    }
+
+    #[test]
+    fn save_config_disabling_update_check_clears_badge_and_startup_rx() {
+        let dir = TempDir::new().unwrap();
+        let paths = SystemPaths::from_root(dir.path());
+        let mut cfg = Config::default();
+        let mut pal = Palette::new(ThemeName::Plain);
+        let mut st = TuiState::new(paths.home.clone(), ViewTab::Apps, true, paths.clone());
+        let (_tx, rx) = mpsc::channel();
+        let mut ch = test_channels(Some(rx));
+        st.pending_update = Some(UpdateInfo {
+            new_version: "0.9.0".into(),
+            installed_version: "0.2.25".into(),
+            download_url: "https://example.invalid/smfl-linux-x86_64.tar.gz".into(),
+            asset_size_bytes: None,
+            sha256_url: None,
+        });
+
+        save_config_settings(
+            &mut st,
+            &mut ch,
+            &mut cfg,
+            &mut pal,
+            &paths,
+            true,
+            ThemeName::Plain,
+            true,
+            false,
+        );
+        assert!(!cfg.general.update_check);
+        assert!(st.pending_update.is_none());
+        assert!(ch.update_rx.is_none());
+    }
+
+    #[test]
+    fn check_for_updates_promotes_inflight_startup_and_skip_surfaces_errors() {
+        let dir = TempDir::new().unwrap();
+        let paths = SystemPaths::from_root(dir.path());
+        let mut st = TuiState::new(paths.home.clone(), ViewTab::Apps, true, paths.clone());
+        let (_tx, rx) = mpsc::channel();
+        let mut ch = test_channels(Some(rx));
+
+        apply_update_effect(TuiEffect::CheckForUpdates, &mut st, &mut ch, &paths);
+        assert!(ch.manual_update_check);
+        assert!(ch.update_rx.is_some());
+        assert_eq!(st.status_msg, "Checking for updates...");
+
+        apply_update_effect(
+            TuiEffect::SkipUpdateVersion("0.9.0".into()),
+            &mut st,
+            &mut ch,
+            &paths,
+        );
+        assert!(update_cache_path(&paths).is_file());
+        assert!(st.status_msg.contains("Skipped smfl v0.9.0"));
+
+        #[cfg(unix)]
+        {
+            let cache_dir = update_cache_path(&paths).parent().unwrap().to_path_buf();
+            std::fs::remove_dir_all(&cache_dir).unwrap();
+            let outside = dir.path().join("outside");
+            std::fs::create_dir_all(&outside).unwrap();
+            std::os::unix::fs::symlink(&outside, &cache_dir).unwrap();
+            apply_update_effect(
+                TuiEffect::SkipUpdateVersion("0.9.1".into()),
+                &mut st,
+                &mut ch,
+                &paths,
+            );
+            assert!(matches!(st.popup, Popup::Notice { is_error: true, .. }));
+        }
+    }
 }

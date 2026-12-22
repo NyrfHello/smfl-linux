@@ -8,7 +8,7 @@ mod purge_popup;
 
 use super::{
     DisplayRow, GraphMode, Popup, SizeMode, SortField, SortOrder, ToolScreen, TuiEffect, TuiState,
-    ViewTab,
+    UpdateChoice, ViewTab,
 };
 
 impl TuiState {
@@ -77,6 +77,7 @@ impl TuiState {
                     self.popup = Popup::Settings { cursor: 0 };
                     TuiEffect::None
                 }
+                KeyCode::Char('U') => self.open_or_check_update(),
                 _ => TuiEffect::None,
             };
         }
@@ -405,7 +406,21 @@ impl TuiState {
                 self.popup = Popup::Settings { cursor: 0 };
                 TuiEffect::None
             }
+            KeyCode::Char('U') => self.open_or_check_update(),
             _ => TuiEffect::None,
+        }
+    }
+
+    fn open_or_check_update(&mut self) -> TuiEffect {
+        if let Some(info) = self.pending_update.clone() {
+            self.popup = Popup::UpdateAvailable {
+                info,
+                choice: UpdateChoice::Later,
+                note: None,
+            };
+            TuiEffect::None
+        } else {
+            TuiEffect::CheckForUpdates
         }
     }
 }

@@ -311,4 +311,38 @@ fn f_activates_search_filters_files_and_apps_and_esc_clears_before_going_up() {
             ..
         }
     ));
+
+    // Opening Info ('i') on an orphan App row populates external generator/extension relations
+    let noctalia_dir = st.paths.config_dir.join("noctalia");
+    std::fs::create_dir_all(&noctalia_dir).unwrap();
+    std::fs::write(
+        noctalia_dir.join("settings.json"),
+        r#"{"templates":{"spicetify":true}}"#,
+    )
+    .unwrap();
+    st.selected_app_name = None;
+    st.filter_active = false;
+    st.filter_query.clear();
+    st.apps = vec![AppFootprint {
+        name: "spicetify".into(),
+        manager: "orphan:Noctalia".into(),
+        is_orphan: true,
+        packages: vec![],
+        artifacts: vec![],
+        pkg_bytes: 0,
+        residual_bytes: 64,
+        total_bytes: 64,
+    }];
+    st.cursor = 0;
+    st.handle_key(key(KeyCode::Char('i')), &guard);
+    match &st.popup {
+        Popup::Info(info) => {
+            let rels = info.relations.as_ref().expect("app info relations");
+            assert!(rels.references.iter().any(|r| {
+                r.source == crate::scanner::reverse::ReferenceSource::Generator
+                    && r.origin.ends_with("settings.json")
+            }));
+        }
+        other => panic!("expected Popup::Info on App row, got {other:?}"),
+    }
 }

@@ -42,28 +42,63 @@ pub(super) fn draw_header(
         ""
     };
 
-    let line = Line::from(vec![
+    let ver_part = format!(" smfl v{} ", env!("CARGO_PKG_VERSION"));
+    let tabs_part = format!("{tab_apps} {tab_files} : ");
+    let cue_part = "[Tab]";
+    let full_meta = format!(
+        " | Sort: {} {} | {} | Backup: {backup_flag}{bg_fs_note}",
+        state.sort_field.label(),
+        state.sort_order.arrow(),
+        state.size_mode.label()
+    );
+
+    let (meta_part, update_badge) = if let Some(ref info) = state.pending_update {
+        let full_badge = format!(" | Update v{} [U]", info.new_version);
+        let short_badge = " | [U]".to_string();
+        let compact_base = format!(
+            " | {} {} | {} | Bk:{backup_flag}",
+            state.sort_field.label(),
+            state.sort_order.arrow(),
+            state.size_mode.label()
+        );
+        let compact_meta = format!("{compact_base}{bg_fs_note}");
+        let left_cols =
+            ver_part.chars().count() + tabs_part.chars().count() + cue_part.chars().count();
+        let avail = usize::from(area.width).saturating_sub(left_cols);
+        let chosen = [
+            (full_meta.as_str(), full_badge.as_str()),
+            (full_meta.as_str(), short_badge.as_str()),
+            (compact_meta.as_str(), short_badge.as_str()),
+            (compact_base.as_str(), short_badge.as_str()),
+        ]
+        .into_iter()
+        .find(|(m, b)| m.chars().count() + b.chars().count() <= avail)
+        .unwrap_or(("", short_badge.as_str()));
+        (chosen.0.to_string(), Some(chosen.1.to_string()))
+    } else {
+        (full_meta, None)
+    };
+
+    let mut spans = vec![
         Span::styled(
-            format!(" smfl v{} ", env!("CARGO_PKG_VERSION")),
+            ver_part,
             Style::default()
                 .fg(theme.accent)
                 .add_modifier(Modifier::BOLD),
         ),
-        Span::styled(
-            format!("{tab_apps} {tab_files} : "),
-            Style::default().fg(theme.dim),
-        ),
-        Span::styled("[Tab]", tab_cue_style),
-        Span::styled(
-            format!(
-                " | Sort: {} {} | {} | Backup: {backup_flag}{bg_fs_note}",
-                state.sort_field.label(),
-                state.sort_order.arrow(),
-                state.size_mode.label()
-            ),
-            Style::default().fg(theme.dim),
-        ),
-    ]);
+        Span::styled(tabs_part, Style::default().fg(theme.dim)),
+        Span::styled(cue_part, tab_cue_style),
+        Span::styled(meta_part, Style::default().fg(theme.dim)),
+    ];
+    if let Some(badge) = update_badge {
+        spans.push(Span::styled(
+            badge,
+            Style::default()
+                .fg(theme.accent)
+                .add_modifier(Modifier::BOLD),
+        ));
+    }
+    let line = Line::from(spans);
     frame.render_widget(Paragraph::new(line), area);
 }
 

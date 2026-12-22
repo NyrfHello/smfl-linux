@@ -4,7 +4,9 @@ use walkdir::WalkDir;
 
 use crate::paths::SystemPaths;
 use crate::scanner::desktop::{extract_exec_cmd_and_args, parse_desktop_file};
-use crate::scanner::references::{user_dotfile_paths, user_mimeapps_paths};
+use crate::scanner::references::{
+    decode_dotfile_line_for_match, user_dotfile_paths, user_mimeapps_paths,
+};
 
 use super::matcher::TargetMatcher;
 use super::{PathReference, ReferenceSource};
@@ -214,7 +216,8 @@ pub(super) fn scan_dotfiles(
             if trimmed.is_empty() {
                 continue;
             }
-            if matcher.matches_dotfile_line(trimmed) {
+            let decoded = decode_dotfile_line_for_match(&file, trimmed);
+            if matcher.matches_dotfile_line(&decoded) {
                 out.push(PathReference {
                     source: ReferenceSource::Dotfile,
                     origin: file.clone(),

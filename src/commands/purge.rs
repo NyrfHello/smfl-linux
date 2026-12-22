@@ -68,6 +68,22 @@ pub fn execute<R: BufRead, W: Write>(
     }
     ctx.printer.separator()?;
 
+    // Pre-flight external generator / extension warnings before removing anything
+    let initial_refs = scan_config_references(&scan_query, ctx.paths);
+    let writer_refs: Vec<_> = initial_refs
+        .iter()
+        .filter(|r| r.is_external_writer())
+        .collect();
+    if !writer_refs.is_empty() {
+        ctx.printer.warn(&format!(
+            "Detected {} active generator/extension writer(s) — deleted files may return unless disabled:",
+            writer_refs.len()
+        ))?;
+        for r in writer_refs {
+            ctx.printer.substep(&r.format_display_line(ctx.paths))?;
+        }
+    }
+
     // Layer 2: Detect running processes up front (deferred SIGTERM until confirmed & backed up)
     let direct_procs = detect_and_report_running_processes(&scan_query.terms, ctx)?;
     let mut stop_attempted = false;
@@ -136,9 +152,13 @@ pub fn execute<R: BufRead, W: Write>(
         }
     }
 
-    // Layer 5 (Part B): Audit mimeapps.list handlers and shell/WM dotfile references
-    let initial_refs = scan_config_references(&scan_query, ctx.paths);
-    handle_config_references(query_str, &scan_query, &initial_refs, ctx)?;
+    // Layer 5 (Part B): Audit mimeapps.list handlers and shell/WM/generator/extension references
+    let current_refs = if ctx.opts.dry_run {
+        initial_refs
+    } else {
+        scan_config_references(&scan_query, ctx.paths)
+    };
+    handle_config_references(query_str, &scan_query, &current_refs, ctx)?;
 
     // Layer 6: Verify nothing remains
     if !ctx.opts.dry_run {

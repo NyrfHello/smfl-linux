@@ -1,6 +1,6 @@
 use crossterm::event::{KeyCode, KeyEvent};
 
-use super::super::{Popup, SETTING_ITEMS, TuiEffect, TuiState};
+use super::super::{Popup, SETTING_ITEMS, TuiEffect, TuiState, UpdateChoice};
 
 enum ConfirmAction {
     Close,
@@ -358,32 +358,45 @@ impl TuiState {
                 }
                 ConfirmAction::Continue => TuiEffect::None,
             },
-            Popup::UpdateAvailable {
-                info, select_yes, ..
-            } => match key.code {
+            Popup::UpdateAvailable { info, choice, .. } => match key.code {
                 KeyCode::Esc => {
                     self.popup = Popup::None;
+                    self.pending_update = None;
                     TuiEffect::DismissUpdate
                 }
-                KeyCode::Left
-                | KeyCode::Right
-                | KeyCode::Tab
-                | KeyCode::Char('h')
-                | KeyCode::Char('l') => {
-                    *select_yes = !*select_yes;
+                KeyCode::Left | KeyCode::Char('h') => {
+                    *choice = choice.prev();
+                    TuiEffect::None
+                }
+                KeyCode::Right | KeyCode::Char('l') | KeyCode::Tab => {
+                    *choice = choice.next();
                     TuiEffect::None
                 }
                 KeyCode::Char('c') | KeyCode::Char('C') => TuiEffect::OpenChangelog,
-                KeyCode::Enter => {
-                    if *select_yes {
+                KeyCode::Char('s') | KeyCode::Char('S') => {
+                    let ver = info.new_version.clone();
+                    self.popup = Popup::None;
+                    self.pending_update = None;
+                    TuiEffect::SkipUpdateVersion(ver)
+                }
+                KeyCode::Enter => match *choice {
+                    UpdateChoice::Yes => {
                         let chosen = info.clone();
                         self.popup = Popup::None;
                         TuiEffect::ExecuteSelfUpdate(chosen)
-                    } else {
+                    }
+                    UpdateChoice::Later => {
                         self.popup = Popup::None;
+                        self.pending_update = None;
                         TuiEffect::DismissUpdate
                     }
-                }
+                    UpdateChoice::Skip => {
+                        let ver = info.new_version.clone();
+                        self.popup = Popup::None;
+                        self.pending_update = None;
+                        TuiEffect::SkipUpdateVersion(ver)
+                    }
+                },
                 _ => TuiEffect::None,
             },
         }

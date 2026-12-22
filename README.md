@@ -76,7 +76,7 @@ smfl purge discord --dry-run -t   # preview exact residual tree before deleting 
 <summary><strong>CLI Output Preview (<code>smfl purge discord</code>)</strong></summary>
 
 ```text
-[SMFL v0.2.24]
+[SMFL v0.2.25]
 -------------------------------------------------------------------------
 Target: discord (Detected via flatpak, pacman)
 -------------------------------------------------------------------------
@@ -149,7 +149,7 @@ bash install.sh
 ```
 
 * **Update:** Re-run `install.sh` outside a local git checkout.
-* **Pin a version / force source build:** Set `SMFL_VERSION=v0.2.24` or `SMFL_INSTALL_MODE=source`.
+* **Pin a version / force source build:** Set `SMFL_VERSION=v0.2.25` or `SMFL_INSTALL_MODE=source`.
 * **Uninstall:** Delete the installed binary (and optionally `~/.config/smfl` and `~/.local/share/smfl`):
   ```bash
   rm -f ~/.local/bin/smfl   # or: sudo rm -f /usr/local/bin/smfl
@@ -269,7 +269,8 @@ smfl backups prune --keep 5 --dry-run
 | `Ctrl+h` | Open **System Health** screen (`Space` marks, `d` cleans/fixes, `r` rescans) |
 | `Ctrl+r` | Open **Rollback Restore** screen (`i` manifest, `Enter`/`R` restores, `d` deletes, `P` prunes keeping 5 newest) |
 | `Ctrl+t` | Open **FreeDesktop Trash** bin (`i` info, `Enter` restores, `d` deletes permanently, `E` empties Trash) |
-| `z` | Open Settings menu (backups + storage summary, deep scan, theme, CLI prompt defaults, display toggles, auto-saves to `config.toml`) |
+| `z` | Open Settings menu (backups + storage summary, deep scan, theme, CLI prompt defaults, startup update check, display toggles, auto-saves to `config.toml`) |
+| `U` | Open available update prompt or check for updates on demand |
 | `B` | Toggle automatic `.tar.gz` rollback backup before deletion |
 | `r` | Rescan current directory or app list |
 | `i` | Show metadata and safelist status modal |
@@ -336,6 +337,7 @@ Command-Specific Flags:
 theme = "plain"               # plain, retro (or green), amber, cyber (or cyan)
 confirm_prompt = true         # prompt before CLI deletions
 auto_backup = true            # create rollback archives before purge/TUI deletions
+update_check = true           # passive startup update check (writable installs; set SMFL_NO_UPDATE_CHECK=1 to force off)
 
 [paths]
 custom_scan_dirs = [

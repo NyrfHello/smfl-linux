@@ -8,7 +8,7 @@ use crate::trash::TrashItem;
 use crate::ui::tui::scanner_bg::AppFootprint;
 use crate::update::UpdateInfo;
 
-use super::types::{HealthEntry, ItemInfo};
+use super::types::{HealthEntry, ItemInfo, UpdateChoice};
 
 #[derive(Debug, Clone)]
 pub enum Popup {
@@ -113,7 +113,7 @@ pub enum Popup {
     },
     UpdateAvailable {
         info: UpdateInfo,
-        select_yes: bool,
+        choice: UpdateChoice,
         note: Option<String>,
     },
 }
@@ -187,9 +187,12 @@ pub enum TuiEffect {
         auto_backup: bool,
         theme: ThemeName,
         confirm_prompt: bool,
+        update_check: bool,
     },
     SpawnShell(PathBuf),
+    CheckForUpdates,
     DismissUpdate,
+    SkipUpdateVersion(String),
     OpenChangelog,
     ExecuteSelfUpdate(UpdateInfo),
 }

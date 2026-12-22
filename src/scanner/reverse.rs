@@ -2,6 +2,7 @@ use std::path::{Path, PathBuf};
 
 use crate::paths::SystemPaths;
 use crate::pkgmanager::{CommandRunner, PathOwner, find_path_owners};
+use crate::scanner::references::ExternalWritersIndex;
 
 mod matcher;
 mod scanners;
@@ -18,6 +19,8 @@ pub enum ReferenceSource {
     SystemdUser,
     Dotfile,
     MimeApps,
+    Generator,
+    HostExtension,
 }
 
 impl ReferenceSource {
@@ -28,6 +31,8 @@ impl ReferenceSource {
             Self::SystemdUser => "systemd",
             Self::Dotfile => "dotfile",
             Self::MimeApps => "mimeapps",
+            Self::Generator => "generator",
+            Self::HostExtension => "extension",
         }
     }
 }
@@ -51,7 +56,7 @@ impl PathReference {
         let origin = sanitize_terminal_text(&paths.display_path(&self.origin));
         let detail = sanitize_terminal_text(&self.detail);
         match self.source {
-            ReferenceSource::Dotfile | ReferenceSource::MimeApps => {
+            ReferenceSource::Dotfile | ReferenceSource::MimeApps | ReferenceSource::Generator => {
                 if let Some((line_part, preview)) = detail.split_once(": ") {
                     let line_num = line_part.strip_prefix("line ").unwrap_or(line_part);
                     let clipped = truncate_chars(preview, 44);
@@ -91,7 +96,7 @@ pub fn format_owners_summary(owners: &[PathOwner], paths: &SystemPaths) -> Strin
         .join(", ")
 }
 
-fn sanitize_terminal_text(text: &str) -> String {
+pub(crate) fn sanitize_terminal_text(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut chars = text.chars().peekable();
     while let Some(ch) = chars.next() {
@@ -134,8 +139,8 @@ pub fn inspect_path_relations(
     }
 }
 
-/// Scans `.desktop` launchers, `autostart` entries, `systemd --user` units, and dotfiles
-/// for references pointing to or inside `target`.
+/// Scans `.desktop` launchers, `autostart` entries, `systemd --user` units, dotfiles,
+/// generator configs, and editor extension manifests for references to `target`.
 pub fn scan_path_references(target: &Path, paths: &SystemPaths) -> Vec<PathReference> {
     let matcher = TargetMatcher::new(target, paths);
     let mut out = Vec::new();
@@ -156,6 +161,11 @@ pub fn scan_path_references(target: &Path, paths: &SystemPaths) -> Vec<PathRefer
     );
     scan_systemd_units(&matcher, paths, &mut out);
     scan_dotfiles(&matcher, paths, &mut out);
+    out.extend(ExternalWritersIndex::build(paths).path_refs_for_target(
+        target,
+        paths,
+        matcher.path_bin.as_deref(),
+    ));
 
     out
 }

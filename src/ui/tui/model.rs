@@ -24,7 +24,7 @@ pub use effects::{Popup, TuiEffect};
 use fs::{FsSearchSnapshot, prune_fs_node};
 pub use types::{
     DeepFindStatus, DisplayRow, GraphMode, HealthEntry, HealthKind, ItemInfo, SETTING_ITEMS,
-    SettingItem, SizeMode, SortField, SortOrder, ToolScreen, ViewTab,
+    SettingItem, SizeMode, SortField, SortOrder, ToolScreen, UpdateChoice, ViewTab,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -94,6 +94,7 @@ pub struct TuiState {
     pub auto_backup: bool,
     pub theme: ThemeName,
     pub confirm_prompt: bool,
+    pub update_check: bool,
     pub marked: BTreeSet<PathBuf>,
     pub marked_apps: BTreeSet<String>,
     pub path_mtimes: HashMap<PathBuf, u64>,
@@ -168,6 +169,7 @@ impl TuiState {
             auto_backup,
             theme: ThemeName::Plain,
             confirm_prompt: true,
+            update_check: true,
             marked: BTreeSet::new(),
             marked_apps: BTreeSet::new(),
             path_mtimes: HashMap::new(),

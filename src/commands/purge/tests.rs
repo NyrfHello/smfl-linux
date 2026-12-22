@@ -238,3 +238,42 @@ fn purge_defers_residual_backup_when_phase2_aborts() {
         "aborted Phase 2 must not leave residual backup archive"
     );
 }
+
+#[test]
+fn purge_warns_preflight_on_active_generator_references() {
+    let dir = TempDir::new().unwrap();
+    let paths = SystemPaths::from_root(dir.path());
+    let cfg = Config::default();
+    let guard = SafetyGuard::new(&paths, &cfg);
+
+    std::fs::create_dir_all(paths.config_dir.join("noctalia")).unwrap();
+    std::fs::write(
+        paths.config_dir.join("noctalia/settings.json"),
+        r#"{"templates":{"konsole":true}}"#,
+    )
+    .unwrap();
+    std::fs::create_dir_all(paths.config_dir.join("konsole")).unwrap();
+    std::fs::write(paths.config_dir.join("konsole/k.cfg"), b"x").unwrap();
+
+    let runner = FakePurgeRunner::new(vec![]);
+    let opts = GlobalOpts {
+        dry_run: true,
+        ..GlobalOpts::default()
+    };
+    let mut input = Cursor::new(Vec::<u8>::new());
+    let mut output = Vec::new();
+    let mut ctx = AppContext {
+        paths: &paths,
+        config: &cfg,
+        opts: &opts,
+        guard: &guard,
+        runner: &runner,
+        printer: Printer::new(&mut output, Palette::new(ThemeName::Plain)),
+        reader: &mut input,
+    };
+
+    execute("konsole", true, &mut ctx).unwrap();
+    let rendered = String::from_utf8_lossy(&output);
+    assert!(rendered.contains("active generator/extension writer(s)"));
+    assert!(rendered.contains("noctalia/settings.json"));
+}

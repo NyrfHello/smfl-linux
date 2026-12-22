@@ -35,19 +35,9 @@ pub(super) fn draw_popup(
         Popup::Settings { cursor } => {
             info::draw_settings_popup(frame, area, state, theme, is_plain, *cursor);
         }
-        Popup::UpdateAvailable {
-            info,
-            select_yes,
-            note,
-        } => tools::draw_update_popup(
-            frame,
-            area,
-            theme,
-            is_plain,
-            info,
-            *select_yes,
-            note.as_deref(),
-        ),
+        Popup::UpdateAvailable { info, choice, note } => {
+            tools::draw_update_popup(frame, area, theme, is_plain, info, *choice, note.as_deref())
+        }
         Popup::ConfirmDelete {
             title,
             targets,

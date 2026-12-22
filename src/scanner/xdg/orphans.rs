@@ -4,6 +4,7 @@ use std::path::Path;
 use crate::paths::SystemPaths;
 use crate::pkgmanager::standalone::{StandaloneIndex, normalized_standalone_stems};
 use crate::pkgmanager::{collapse_alnum, reverse_dns_app_token};
+use crate::scanner::references::ExternalWritersIndex;
 use crate::scanner::{ArtifactCategory, ScanCollector, ScanQuery};
 
 use super::{is_desktop_infra_dir, strip_companion_dir_suffix};
@@ -82,6 +83,17 @@ pub(crate) fn scan_orphans(
     path_bins: &BTreeSet<String>,
     collector: &mut ScanCollector<'_>,
 ) {
+    let writers = ExternalWritersIndex::build(paths);
+    scan_orphans_with_writers(paths, installed_ids, path_bins, &writers, collector);
+}
+
+pub(crate) fn scan_orphans_with_writers(
+    paths: &SystemPaths,
+    installed_ids: &BTreeSet<String>,
+    path_bins: &BTreeSet<String>,
+    writers: &ExternalWritersIndex,
+    collector: &mut ScanCollector<'_>,
+) {
     let roots = [
         (ArtifactCategory::Config, &paths.config_dir),
         (ArtifactCategory::Data, &paths.data_dir),
@@ -105,7 +117,11 @@ pub(crate) fn scan_orphans(
             if is_known_installed(&lower, installed_ids, path_bins) {
                 continue;
             }
-            collector.push(cat, entry.path(), "No matching installed package");
+            let path = entry.path();
+            let reason = writers
+                .orphan_writer_info(&name, &path, paths)
+                .map_or_else(|| "No matching installed package".to_string(), |w| w.reason);
+            collector.push(cat, path, reason);
         }
     }
 }

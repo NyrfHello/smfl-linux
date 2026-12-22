@@ -23,6 +23,7 @@ pub struct GeneralConfig {
     pub theme: ThemeName,
     pub confirm_prompt: bool,
     pub auto_backup: bool,
+    pub update_check: bool,
 }
 
 impl Default for GeneralConfig {
@@ -31,6 +32,7 @@ impl Default for GeneralConfig {
             theme: ThemeName::Plain,
             confirm_prompt: true,
             auto_backup: true,
+            update_check: true,
         }
     }
 }
@@ -152,6 +154,7 @@ mod tests {
         assert_eq!(cfg.general.theme, ThemeName::Plain);
         assert!(cfg.general.confirm_prompt);
         assert!(cfg.general.auto_backup);
+        assert!(cfg.general.update_check);
         assert_eq!(cfg.safelist.protected, vec!["/etc/fstab", "/etc/passwd"]);
     }
 
@@ -180,6 +183,7 @@ protected = ["~/Vault"]
         assert_eq!(cfg.general.theme, ThemeName::Cyber);
         assert!(!cfg.general.confirm_prompt);
         assert!(!cfg.general.auto_backup);
+        assert!(cfg.general.update_check);
         assert_eq!(cfg.paths.custom_scan_dirs.len(), 2);
         assert_eq!(cfg.safelist.protected, vec!["~/Vault"]);
     }
@@ -211,6 +215,7 @@ protected = ["~/Vault"]
         cfg.general.theme = ThemeName::Cyber;
         cfg.general.auto_backup = false;
         cfg.general.confirm_prompt = false;
+        cfg.general.update_check = false;
         cfg.paths.custom_scan_dirs = vec!["~/Apps".into()];
         cfg.safelist.protected.push("~/Vault".into());
 

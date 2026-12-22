@@ -10,6 +10,7 @@ use crate::pkgmanager::{
     BatchPkgInfo, CommandRunner, InstalledPackage, PackageManager, flatpak, maybe_sudo, snap,
 };
 use crate::safety::SafetyGuard;
+use crate::scanner::references::ExternalWritersIndex;
 use crate::scanner::{
     Artifact, ArtifactCategory, ResidualIndex, ScanCollector, ScanQuery, sandbox,
     scan_package_residuals_with_index, xdg,
@@ -134,13 +135,15 @@ pub(super) fn collect_orphan_footprints(
     footprints: &mut BTreeMap<String, AppFootprint>,
 ) {
     // Single-pass orphan detection reusing `known_installed` (avoids re-running package managers)
+    let writers = ExternalWritersIndex::build(paths);
     let path_bins = xdg::collect_path_executables(paths);
     let mut orphan_collector = ScanCollector::new(guard);
     if inv.failed_managers.is_empty() {
-        xdg::scan_orphans(
+        xdg::scan_orphans_with_writers(
             paths,
             &inv.known_installed,
             &path_bins,
+            &writers,
             &mut orphan_collector,
         );
     }
@@ -157,10 +160,19 @@ pub(super) fn collect_orphan_footprints(
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_else(|| art.path.display().to_string());
+        let writer_hosts = writers
+            .orphan_writer_info(&app_name, &art.path, paths)
+            .map(|w| w.host_tags)
+            .unwrap_or_default();
+        let manager_tag = if writer_hosts.is_empty() {
+            "orphan".to_string()
+        } else {
+            format!("orphan:{}", writer_hosts.join(","))
+        };
         let key = format!("orphan:{}", app_name.to_ascii_lowercase());
         let entry = footprints.entry(key).or_insert_with(|| AppFootprint {
             name: app_name,
-            manager: "orphan".into(),
+            manager: manager_tag.clone(),
             is_orphan: true,
             packages: Vec::new(),
             artifacts: Vec::new(),
@@ -168,6 +180,9 @@ pub(super) fn collect_orphan_footprints(
             residual_bytes: 0,
             total_bytes: 0,
         });
+        if entry.manager == "orphan" && manager_tag != "orphan" {
+            entry.manager = manager_tag;
+        }
         if !entry.artifacts.iter().any(|a| a.path == art.path) {
             entry.residual_bytes = entry.residual_bytes.saturating_add(art.size_bytes);
             entry.total_bytes = entry.residual_bytes;

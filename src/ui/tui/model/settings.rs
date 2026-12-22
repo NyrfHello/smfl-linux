@@ -7,6 +7,7 @@ impl TuiState {
     pub fn apply_config(&mut self, config: &Config, palette: Palette) {
         self.theme = palette.theme;
         self.confirm_prompt = config.general.confirm_prompt;
+        self.update_check = config.general.update_check;
     }
 
     pub fn setting_display(&self, item: SettingItem) -> (&'static str, String, bool) {
@@ -54,6 +55,9 @@ impl TuiState {
                 false,
             ),
             SettingItem::DeepScan => ("Deep home dotfile scan", bool_label(self.deep_scan), false),
+            SettingItem::UpdateCheck => {
+                ("Startup update check", bool_label(self.update_check), true)
+            }
         }
     }
 
@@ -114,6 +118,10 @@ impl TuiState {
                     TuiEffect::None
                 }
             }
+            SettingItem::UpdateCheck => {
+                self.update_check = !self.update_check;
+                self.save_config_effect()
+            }
         }
     }
 
@@ -122,6 +130,7 @@ impl TuiState {
             auto_backup: self.auto_backup,
             theme: self.theme,
             confirm_prompt: self.confirm_prompt,
+            update_check: self.update_check,
         }
     }
 }

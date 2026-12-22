@@ -11,7 +11,9 @@ mod orphans;
 pub(crate) use allowlists::{
     is_desktop_infra_dir, is_protected_home_dotfile, strip_companion_dir_suffix,
 };
-pub(crate) use orphans::{collect_path_executables, scan_caches, scan_orphans};
+pub(crate) use orphans::{
+    collect_path_executables, scan_caches, scan_orphans, scan_orphans_with_writers,
+};
 
 pub(crate) fn scan_residuals(
     query: &ScanQuery,

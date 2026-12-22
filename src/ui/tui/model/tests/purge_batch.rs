@@ -124,6 +124,7 @@ fn apps_multi_mark_batch_purge_mimeapps_toggle_deep_scan_and_toolchain_cache_tri
             line_number: 3,
             line_preview: "text/plain=alpha.desktop".into(),
             is_mimeapps: true,
+            kind: crate::scanner::references::ConfigRefKind::MimeApps,
         }],
         required_by: vec!["meta-pkg".into()],
         removal_preview: vec!["alpha-bin (100 B)".into()],

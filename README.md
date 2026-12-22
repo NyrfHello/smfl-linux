@@ -1,7 +1,7 @@
 ## smfl (storage manager for linux)
 
 <div align="center">
-  <img width="1500" alt="smfl: Storage Manager For Linux" src="https://github.com/user-attachments/assets/24804cbb-78ea-40af-a02c-41752750c0d0" />
+  <img width="520" alt="smfl: Storage Manager For Linux" src="https://github.com/user-attachments/assets/24804cbb-78ea-40af-a02c-41752750c0d0" />
   <br />
   <p>
     find heavy apps at a glance in a size-sorted list, explore disk usage interactively, scan for orphaned folders and broken launchers, and remove leftover files safely with <code>.tar.gz</code> rollback.
@@ -44,7 +44,7 @@
 ## Preview
 
 <div align="center">
-  <img width="1175" height="694" alt="tui" src="https://github.com/user-attachments/assets/b4742eba-286d-4400-a49b-00fac380e2c1" />
+  <img width="100%" alt="tui" src="https://github.com/user-attachments/assets/b4742eba-286d-4400-a49b-00fac380e2c1" />
 </div>
 
 ---
